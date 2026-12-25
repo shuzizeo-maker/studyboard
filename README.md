@@ -2,7 +2,7 @@
 
 第一版可運作公版輪廓。學員用動態講義投票、作答、回報理解度、繳交實作與提問；講師用即時儀表板掌握學習狀況並回饋。
 
-目前已內建預設 **GAS 連線**。講師儀表板可在畫面切回本機示範模式；講義若要改回示範模式，將 `gasUrl` 改回空字串即可。之後換課只要修改 `COURSE_CONFIG`，或把講義與儀表板複製到場次子資料夾即可。
+目前已內建預設 **GAS 連線**。講師儀表板可在畫面切回本機示範模式；講義若要改回示範模式，將 `gasUrl` 改回空字串即可。之後換課只要修改 `COURSE_CONFIG`（可設定多題投票 `polls`、單選／多選概念檢核 `checks`、多個實作任務 `tasks`），或把講義與儀表板複製到場次子資料夾即可。
 
 原創：萬城多學
 
@@ -62,7 +62,7 @@ python3 -m http.server 8000
 
 ## 換課與一庫多課
 
-- **換課**：同步修改 `handout.html` 與 `dashboard.html` 的 `COURSE_CONFIG`（`courseId`、題目 ID、選項 ID 必須一致）。
+- **換課**：同步修改 `handout.html` 與 `dashboard.html` 的 `COURSE_CONFIG`（`courseId`、投票／檢核／任務 ID、選項 ID 必須一致）。`polls`、`tasks` 為陣列；概念檢核可用 `type: "single"` 或 `type: "multiple"`。舊版單一 `poll`、`task` 欄位仍可讀取。
 - **一庫多課**：把這兩個 HTML 複製到子資料夾，例如 `sessions/math-2027/`，再各自修改該場次的 `COURSE_CONFIG`。Cloudflare Pages 會一併發布子路徑。
 - 同一份 GAS 與試算表可用不同 `courseId` 區分多門課的資料。
 

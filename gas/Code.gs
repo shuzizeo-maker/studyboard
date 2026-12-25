@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  動態線上講義 × GAS 課程回饋系統 — 後端腳本 Code.gs（第一版公版輪廓）
+ *  動態線上講義 × GAS 課程回饋系統 — 後端腳本 Code.gs（第一版公版輪廓，相容多題投票／多選作答／多任務）
  * ---------------------------------------------------------------------
  *  搭配前端：handout.html（學員動態講義）、dashboard.html（講師即時儀表板）
  *
@@ -128,7 +128,7 @@ function handleRequest_(action, p) {
   try {
     var data;
     switch (action) {
-      case 'ping':            data = { message: '動態講義回饋系統後端運作中', time: nowIso_(), version: 'v1-mvp' }; break;
+      case 'ping':            data = { message: '動態講義回饋系統後端運作中', time: nowIso_(), version: 'v1-mvp-compat2' }; break;
       // ---- 學員端 ----
       case 'getHandoutState': data = getHandoutState_(p); break;
       case 'submitPoll':      data = withLock_(function () { return submitPoll_(p); }); break;
@@ -277,7 +277,7 @@ function submitPoll_(p) {
   return getHandoutState_({ courseId: courseId, studentId: studentId }).polls;
 }
 
-/** 概念檢核：同一學員同一題保留最新作答 */
+/** 概念檢核：同一學員同一題保留最新作答。多選題的 optionId 以逗號串接，例如 a,c,d */
 function submitCheck_(p) {
   var courseId = req_(p.courseId, '課程ID');
   var studentId = req_(p.studentId, '學員ID');
@@ -289,7 +289,7 @@ function submitCheck_(p) {
   var obj = {
     '時間戳記': nowIso_(), '課程ID': courseId, '學員ID': studentId,
     '姓名': clean_(p.name, 50), '單位/組別': clean_(p.unit, 80),
-    '題目ID': questionId, '作答選項': clean_(p.optionId, 20),
+    '題目ID': questionId, '作答選項': clean_(p.optionId, 80),
     '是否答對': toBool_(p.correct) ? 'TRUE' : 'FALSE', '題目文字': clean_(p.questionText, 300)
   };
   if (found) updateRow_('ConceptChecks', found._row, obj); else appendRow_('ConceptChecks', obj);
@@ -444,7 +444,7 @@ function getDashboard_(p) {
     checkStats[qid].total++;
     if (toBool_(r['是否答對'])) { checkStats[qid].correct++; correctTotal++; }
     else {
-      var oid = String(r['作答選項']);
+      var oid = normalizeOptionKey_(r['作答選項']);
       checkStats[qid].wrongOptions[oid] = (checkStats[qid].wrongOptions[oid] || 0) + 1;
     }
   });
@@ -621,6 +621,13 @@ function toBool_(v) {
 
 function parseJson_(s, fallback) {
   try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; }
+}
+
+/** 將單選或多選作答整理成穩定鍵值，方便統計常見錯誤組合 */
+function normalizeOptionKey_(v) {
+  var parts = String(v || '').split(/[,|，、\s]+/).map(function (x) { return String(x).trim(); }).filter(function (x) { return !!x; });
+  parts.sort();
+  return parts.join(',') || String(v || '');
 }
 
 /** 避免學員輸入以 = + - @ 開頭時被試算表當成公式執行 */

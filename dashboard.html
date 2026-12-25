@@ -38,7 +38,7 @@ const COURSE_CONFIG = {
   title: "AI 融入課堂實作研習 — 公版示範課程",
   subtitle: "講師即時儀表板",
 
-  // 即時投票（需與學員講義一致，用於顯示選項文字）
+  // 即時投票（需與學員講義一致，用於顯示選項文字；舊版單一 poll 仍相容）
   polls: [
     {
       id: "poll-1",
@@ -49,13 +49,24 @@ const COURSE_CONFIG = {
         { id: "c", text: "偶爾嘗試過" },
         { id: "d", text: "還沒有使用過" }
       ]
+    },
+    {
+      id: "poll-2",
+      question: "你最想先把生成式 AI 用在哪一個教學環節？",
+      options: [
+        { id: "a", text: "備課與設計學習單" },
+        { id: "b", text: "課堂提問與即時回饋" },
+        { id: "c", text: "學生自主學習與查證" },
+        { id: "d", text: "評量與差異化作業" }
+      ]
     }
   ],
 
-  // 概念檢核題組（需與學員講義一致，用於盲點排行與常見錯誤選項）
+  // 概念檢核題組（需與學員講義一致；type 可為 single 或 multiple）
   checks: [
     {
       id: "chk-1",
+      type: "single",
       question: "下列哪一個提示詞最符合「角色、任務、對象、格式」四要素？",
       options: [
         { id: "a", text: "幫我寫教案" },
@@ -67,6 +78,7 @@ const COURSE_CONFIG = {
     },
     {
       id: "chk-2",
+      type: "single",
       question: "學生使用生成式 AI 查找資料後，最重要的學習行為是？",
       options: [
         { id: "a", text: "直接複製 AI 的回答當作作業" },
@@ -78,6 +90,7 @@ const COURSE_CONFIG = {
     },
     {
       id: "chk-3",
+      type: "single",
       question: "形成性評量的主要目的是什麼？",
       options: [
         { id: "a", text: "在學習過程中了解學生理解情形，即時調整教學" },
@@ -86,6 +99,18 @@ const COURSE_CONFIG = {
         { id: "d", text: "減少老師批改作業的時間" }
       ],
       answer: "a"
+    },
+    {
+      id: "chk-4",
+      type: "multiple",
+      question: "設計提示詞時，下列哪些要素有助於 AI 產出更符合需求的內容？（可複選，全對才算答對）",
+      options: [
+        { id: "a", text: "指定 AI 扮演的角色" },
+        { id: "b", text: "只寫「幫我做」即可，細節交給 AI 判斷" },
+        { id: "c", text: "說明學習對象與使用情境" },
+        { id: "d", text: "指定希望的輸出格式" }
+      ],
+      answer: ["a", "c", "d"]
     }
   ],
 
@@ -98,7 +123,10 @@ const COURSE_CONFIG = {
     { score: 5, label: "完全掌握", emoji: "🤩" }
   ],
 
-  task: { id: "task-1", title: "實作任務：設計一個 AI 融入課堂的活動" }
+  tasks: [
+    { id: "task-1", title: "實作任務一：設計一個 AI 融入課堂的活動" },
+    { id: "task-2", title: "實作任務二：撰寫一份可直接使用的提示詞" }
+  ]
 };
 </script>
 
@@ -120,33 +148,33 @@ const COURSE_CONFIG = {
 
   <!-- 連線與控制面板 -->
   <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
-    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-      <div class="md:col-span-2">
+    <div class="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+      <div class="w-full sm:w-40 shrink-0">
         <label class="block text-xs font-medium text-slate-500 mb-1">資料來源</label>
         <select id="modeSelect" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm">
           <option value="demo">🧪 示範模式</option>
           <option value="gas">☁️ GAS 連線</option>
         </select>
       </div>
-      <div class="md:col-span-4">
+      <div class="w-full lg:flex-1 lg:min-w-[16rem]">
         <label class="block text-xs font-medium text-slate-500 mb-1">GAS Web App 網址</label>
         <input id="gasUrlInput" type="url" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" placeholder="https://script.google.com/macros/s/.../exec">
       </div>
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-slate-500 mb-1">講師 PIN 碼</label>
+      <div class="w-full sm:w-44 shrink-0">
+        <label class="block text-xs font-medium text-slate-500 mb-1 whitespace-nowrap">講師 PIN 碼</label>
         <input id="pinInput" type="password" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" placeholder="GAS 模式必填">
       </div>
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-slate-500 mb-1">自動更新</label>
+      <div class="w-full sm:w-40 shrink-0">
+        <label class="block text-xs font-medium text-slate-500 mb-1 whitespace-nowrap">自動更新</label>
         <select id="pollSelect" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm">
           <option value="0">關閉</option>
           <option value="15000">每 15 秒</option>
           <option value="30000" selected>每 30 秒</option>
         </select>
       </div>
-      <div class="md:col-span-2 flex gap-2">
-        <button id="applyBtn" type="button" class="flex-1 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">套用</button>
-        <button id="refreshBtn" type="button" class="flex-1 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm"><span id="refreshIcon">↻</span> 重新整理</button>
+      <div class="flex flex-wrap sm:flex-nowrap gap-2 shrink-0">
+        <button id="applyBtn" type="button" class="whitespace-nowrap shrink-0 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">套用</button>
+        <button id="refreshBtn" type="button" class="whitespace-nowrap shrink-0 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm"><span id="refreshIcon">↻</span> 重新整理</button>
       </div>
     </div>
     <div class="flex flex-wrap gap-2 mt-3">
@@ -193,12 +221,17 @@ const COURSE_CONFIG = {
   <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
       <h2 class="font-bold text-teal-800">🛠️ 實作繳交與雙向回饋</h2>
-      <select id="subFilter" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
-        <option value="all">全部</option>
-        <option value="pending">待檢閱</option>
-        <option value="revise">建議修正</option>
-        <option value="passed">已通過</option>
-      </select>
+      <div class="flex flex-wrap gap-2">
+        <select id="taskFilter" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm max-w-full">
+          <option value="all">全部任務</option>
+        </select>
+        <select id="subFilter" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+          <option value="all">全部狀態</option>
+          <option value="pending">待檢閱</option>
+          <option value="revise">建議修正</option>
+          <option value="passed">已通過</option>
+        </select>
+      </div>
     </div>
     <div id="submissionList" class="space-y-3"></div>
   </section>
@@ -274,6 +307,35 @@ const COURSE_CONFIG = {
     return d.toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   function nowIso() { return new Date().toISOString(); }
+  function getPolls() {
+    if (Array.isArray(COURSE_CONFIG.polls) && COURSE_CONFIG.polls.length) return COURSE_CONFIG.polls;
+    if (COURSE_CONFIG.poll) return [COURSE_CONFIG.poll];
+    return [];
+  }
+  function getTasks() {
+    if (Array.isArray(COURSE_CONFIG.tasks) && COURSE_CONFIG.tasks.length) return COURSE_CONFIG.tasks;
+    if (COURSE_CONFIG.task) return [COURSE_CONFIG.task];
+    return [];
+  }
+  function taskTitle(taskId) {
+    const t = getTasks().find(x => x.id === taskId);
+    return t ? t.title : (taskId || '實作任務');
+  }
+  function checkType(q) { return q && q.type === 'multiple' ? 'multiple' : 'single'; }
+  function splitAnswer(v) {
+    if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean);
+    return String(v || '').split(/[,|，、\s]+/).map(x => x.trim()).filter(Boolean);
+  }
+  function normalizeAnswer(v) { return splitAnswer(v).slice().sort().join(','); }
+  function isCheckCorrect(q, optionId) { return normalizeAnswer(optionId) === normalizeAnswer(q.answer); }
+  function formatAnswerIds(q, optionId) {
+    const ids = splitAnswer(optionId);
+    if (!ids.length) return String(optionId || '').toUpperCase();
+    return ids.map(id => {
+      const opt = (q.options || []).find(o => o.id === id);
+      return id.toUpperCase() + (opt ? '. ' + opt.text : '');
+    }).join('；');
+  }
   function toast(msg, type) {
     const el = document.createElement('div');
     const color = type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-500' : 'bg-slate-800';
@@ -327,15 +389,24 @@ const COURSE_CONFIG = {
       ['demo_04', '張老師', '第二組'], ['demo_05', '李老師', '第三組'], ['demo_06', '吳老師', '第三組'],
       ['demo_07', '蔡老師', '第四組'], ['demo_08', '劉老師', '第四組']
     ];
-    const pollAns = ['b', 'c', 'b', 'd', 'a', 'c', 'b', 'c'];
-    const pollOpt = COURSE_CONFIG.polls[0].options;
-    const polls = people.map((p, i) => ({
-      studentId: p[0], name: p[1], unit: p[2], pollId: 'poll-1', optionId: pollAns[i],
-      optionText: (pollOpt.find(o => o.id === pollAns[i]) || {}).text || '', ts: t(50 - i)
-    }));
+    const pollList = getPolls();
+    const pollAns = [
+      ['b', 'c', 'b', 'd', 'a', 'c', 'b', 'c'],
+      ['a', 'b', 'c', 'b', 'd', 'a', 'c', 'b']
+    ];
+    const polls = [];
+    pollList.forEach((poll, pi) => {
+      people.forEach((p, i) => {
+        const ans = (pollAns[pi] || pollAns[0])[i];
+        polls.push({
+          studentId: p[0], name: p[1], unit: p[2], pollId: poll.id, optionId: ans,
+          optionText: ((poll.options || []).find(o => o.id === ans) || {}).text || '', ts: t(50 - i - pi)
+        });
+      });
+    });
     const checkAns = [
-      ['b', 'c', 'a'], ['b', 'a', 'a'], ['a', 'b', 'a'], ['b', 'a', 'a'],
-      ['b', 'c', 'b'], ['c', 'a', 'a'], ['b', 'c', 'a'], ['b', 'b', 'c']
+      ['b', 'c', 'a', 'a,c,d'], ['b', 'a', 'a', 'a,c'], ['a', 'b', 'a', 'a,b,c,d'], ['b', 'a', 'a', 'a,c,d'],
+      ['b', 'c', 'b', 'c,d'], ['c', 'a', 'a', 'a,c,d'], ['b', 'c', 'a', 'a,d'], ['b', 'b', 'c', 'b,c']
     ];
     const checks = [];
     people.forEach((p, i) => {
@@ -343,41 +414,48 @@ const COURSE_CONFIG = {
         if (i === 7 && qi === 2) return;
         const opt = checkAns[i][qi];
         checks.push({ studentId: p[0], name: p[1], unit: p[2], questionId: q.id, optionId: opt,
-          correct: opt === q.answer, questionText: q.question, ts: t(40 - i) });
+          correct: isCheckCorrect(q, opt), questionText: q.question, ts: t(40 - i) });
       });
     });
     const scores = [4, 3, 2, 3, 5, 2, 4, 3];
     const comments = ['提示詞四要素很實用', '想知道學生使用 AI 時如何避免抄襲', '', '希望有更多國小低年級的例子',
       '儀表板可以馬上看到大家的狀況，很棒', '形成性評量和總結性評量的差別還不太確定', '期待下午的實作', ''];
     const surveys = people.map((p, i) => ({ studentId: p[0], name: p[1], unit: p[2], score: scores[i], comment: comments[i], ts: t(30 - i) }));
-    const mkSub = (p, link, content, rev, status, feedback, hist) => ({
-      studentId: p[0], name: p[1], unit: p[2], taskId: COURSE_CONFIG.task.id, link, content,
+    const taskList = getTasks();
+    const mkSub = (p, taskId, link, content, rev, status, feedback, hist) => ({
+      studentId: p[0], name: p[1], unit: p[2], taskId, link, content,
       revision: rev, status, feedback, createdAt: t(25), updatedAt: t(10), history: hist
     });
     const submissions = [
-      mkSub(people[0], 'https://example.com/works/lin', '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', 1, 'passed', '設計很棒！可以再加入學生互評的環節。',
+      mkSub(people[0], taskList[0].id, 'https://example.com/works/lin', '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', 1, 'passed', '設計很棒！可以再加入學生互評的環節。',
         [{ revision: 1, link: 'https://example.com/works/lin', content: '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', time: t(25) }]),
-      mkSub(people[2], '', '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', 1, 'revise', '請補充提示詞草稿，並說明如何確認學生理解改寫的重點。',
+      mkSub(people[2], taskList[0].id, '', '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', 1, 'revise', '請補充提示詞草稿，並說明如何確認學生理解改寫的重點。',
         [{ revision: 1, link: '', content: '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', time: t(22) }]),
-      mkSub(people[4], 'https://example.com/works/li', '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', 2, 'pending', '第一版缺少查證步驟，請補上。',
+      mkSub(people[4], taskList[0].id, 'https://example.com/works/li', '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', 2, 'pending', '第一版缺少查證步驟，請補上。',
         [{ revision: 1, link: '', content: '社會課：AI 扮演歷史人物，學生提問。', time: t(24) },
          { revision: 2, link: 'https://example.com/works/li', content: '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', time: t(8) }]),
-      mkSub(people[5], '', '自然課：請 AI 協助整理實驗紀錄的表格格式。', 1, 'pending', '',
-        [{ revision: 1, link: '', content: '自然課：請 AI 協助整理實驗紀錄的表格格式。', time: t(15) }])
+      mkSub(people[5], taskList[0].id, '', '自然課：請 AI 協助整理實驗紀錄的表格格式。', 1, 'pending', '',
+        [{ revision: 1, link: '', content: '自然課：請 AI 協助整理實驗紀錄的表格格式。', time: t(15) }]),
+      mkSub(people[1], (taskList[1] || taskList[0]).id, '', '你是一位國小五年級自然老師，請設計水溶液酸鹼性的探究提問單，對象是程度差異大的班級，請用表格列出提問、預期迷思與查證方式。', 1, 'passed', '四要素齊全，可以再補一句「請避免直接給答案」。',
+        [{ revision: 1, link: '', content: '你是一位國小五年級自然老師，請設計水溶液酸鹼性的探究提問單，對象是程度差異大的班級，請用表格列出提問、預期迷思與查證方式。', time: t(18) }]),
+      mkSub(people[3], (taskList[1] || taskList[0]).id, '', '幫我寫自然課提示詞。', 1, 'revise', '請補上角色、對象與輸出格式，並說明學生如何查證 AI 產出。',
+        [{ revision: 1, link: '', content: '幫我寫自然課提示詞。', time: t(16) }]),
+      mkSub(people[6], (taskList[1] || taskList[0]).id, 'https://example.com/works/cai-prompt', '你是國中社會老師，請為八年級設計一份二戰太平洋戰場的史料判讀任務，以條列呈現學習目標、提問與評量規準。', 1, 'pending', '',
+        [{ revision: 1, link: 'https://example.com/works/cai-prompt', content: '你是國中社會老師，請為八年級設計一份二戰太平洋戰場的史料判讀任務，以條列呈現學習目標、提問與評量規準。', time: t(12) }])
     ];
     const questions = [
       { id: 'q_demo1', studentId: 'demo_02', name: '陳老師', anonymous: false, text: '如果學校網路不穩，AI 工具可以離線備課嗎？', likes: 3, likers: ['demo_03', 'demo_04', 'demo_06'], reply: '可以先在網路穩定時產生內容並下載保存，課堂上再使用離線版本。', resolved: true, createdAt: t(35), updatedAt: t(20) },
       { id: 'q_demo2', studentId: 'demo_04', name: '匿名學員', anonymous: true, text: '學生年紀小，可以直接讓他們操作生成式 AI 嗎？', likes: 5, likers: ['demo_01', 'demo_02', 'demo_05', 'demo_07', 'demo_08'], reply: '', resolved: false, createdAt: t(28), updatedAt: t(28) },
       { id: 'q_demo3', studentId: 'demo_06', name: '吳老師', anonymous: false, text: '提示詞中的「角色」一定要寫嗎？', likes: 2, likers: ['demo_01', 'demo_08'], reply: '', resolved: false, createdAt: t(18), updatedAt: t(18) }
     ];
-    return { version: 1, courseId: COURSE_CONFIG.courseId, polls, checks, surveys, submissions, questions };
+    return { version: 2, courseId: COURSE_CONFIG.courseId, polls, checks, surveys, submissions, questions };
   }
 
   const DemoStore = {
     read() {
       let data = null;
       try { data = JSON.parse(SafeStorage.get(DATA_KEY) || 'null'); } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.polls)) { data = seedDemoData(); this.write(data); }
+      if (!data || !Array.isArray(data.polls) || Number(data.version || 1) < 2) { data = seedDemoData(); this.write(data); }
       ['polls', 'checks', 'surveys', 'submissions', 'questions'].forEach(k => { if (!Array.isArray(data[k])) data[k] = []; });
       return data;
     },
@@ -399,10 +477,12 @@ const COURSE_CONFIG = {
     const checks = {};
     let correctTotal = 0;
     db.checks.forEach(r => {
+      const q = COURSE_CONFIG.checks.find(x => x.id === r.questionId);
+      const correct = q ? isCheckCorrect(q, r.optionId) : !!r.correct;
       checks[r.questionId] = checks[r.questionId] || { total: 0, correct: 0, wrongOptions: {}, text: r.questionText || '' };
       checks[r.questionId].total++;
-      if (r.correct) { checks[r.questionId].correct++; correctTotal++; }
-      else checks[r.questionId].wrongOptions[r.optionId] = (checks[r.questionId].wrongOptions[r.optionId] || 0) + 1;
+      if (correct) { checks[r.questionId].correct++; correctTotal++; }
+      else checks[r.questionId].wrongOptions[normalizeAnswer(r.optionId) || r.optionId] = (checks[r.questionId].wrongOptions[normalizeAnswer(r.optionId) || r.optionId] || 0) + 1;
     });
     const dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     let sum = 0;
@@ -471,7 +551,7 @@ const COURSE_CONFIG = {
       switch (action) {
         case 'getDashboard': return demoDashboard();
         case 'reviewSubmission': {
-          const s = db.submissions.find(x => x.studentId === p.studentId && x.taskId === (p.taskId || 'task-1'));
+          const s = db.submissions.find(x => x.studentId === p.studentId && x.taskId === (p.taskId || (getTasks()[0] && getTasks()[0].id) || 'task-1'));
           if (!s) throw new Error('找不到這筆實作繳交。');
           s.status = p.status; s.feedback = p.feedback || ''; s.updatedAt = nowIso();
           DemoStore.write(db);
@@ -500,7 +580,7 @@ const COURSE_CONFIG = {
   /* ===================================================================
    *  F. 畫面狀態
    * =================================================================== */
-  const View = { data: null, subFilter: 'all', qFilter: 'pending', drafts: {} };
+  const View = { data: null, subFilter: 'all', taskFilter: 'all', qFilter: 'pending', drafts: {} };
   let timer = null;
   let loading = false;
 
@@ -572,7 +652,7 @@ const COURSE_CONFIG = {
 
   function renderPolls() {
     const stats = View.data.polls || {};
-    $('#pollChart').innerHTML = COURSE_CONFIG.polls.map(p => {
+    $('#pollChart').innerHTML = getPolls().map((p, i) => {
       const st = stats[p.id] || { total: 0, counts: {} };
       const rows = p.options.map(o => {
         const c = st.counts[o.id] || 0;
@@ -580,7 +660,7 @@ const COURSE_CONFIG = {
         return '<div><div class="flex justify-between text-sm mb-1"><span>' + esc(o.text) + '</span><span class="font-semibold text-teal-800">' + pct + '%（' + c + '）</span></div>' +
           '<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-teal-500 to-teal-300 bar-fill" style="width:' + pct + '%"></div></div></div>';
       }).join('');
-      return '<div><p class="text-sm font-medium mb-2">' + esc(p.question) + '<span class="text-xs text-slate-400 ml-2">共 ' + st.total + ' 票</span></p><div class="space-y-2">' + rows + '</div></div>';
+      return '<div class="' + (i ? 'pt-3 border-t border-slate-100' : '') + '"><p class="text-xs text-slate-400 mb-1">投票題 ' + (i + 1) + '／' + getPolls().length + '｜' + esc(p.id) + '</p><p class="text-sm font-medium mb-2">' + esc(p.question) + '<span class="text-xs text-slate-400 ml-2">共 ' + st.total + ' 票</span></p><div class="space-y-2">' + rows + '</div></div>';
     }).join('');
   }
 
@@ -609,28 +689,53 @@ const COURSE_CONFIG = {
       const acc = st.total ? Math.round(st.correct / st.total * 100) : null;
       let common = null, commonCount = 0;
       Object.keys(st.wrongOptions || {}).forEach(oid => { if (st.wrongOptions[oid] > commonCount) { common = oid; commonCount = st.wrongOptions[oid]; } });
-      const commonOpt = common ? q.options.find(o => o.id === common) : null;
-      return { q, i, st, acc, common, commonOpt, commonCount };
+      const optionMiss = {};
+      if (checkType(q) === 'multiple') {
+        const expected = splitAnswer(q.answer);
+        Object.keys(st.wrongOptions || {}).forEach(combo => {
+          const picked = splitAnswer(combo);
+          q.options.forEach(o => {
+            const should = expected.indexOf(o.id) >= 0;
+            const did = picked.indexOf(o.id) >= 0;
+            if (should !== did) optionMiss[o.id] = (optionMiss[o.id] || 0) + (st.wrongOptions[combo] || 0);
+          });
+        });
+      }
+      let missId = null, missCount = 0;
+      Object.keys(optionMiss).forEach(oid => { if (optionMiss[oid] > missCount) { missId = oid; missCount = optionMiss[oid]; } });
+      const commonOpt = common && checkType(q) !== 'multiple' ? q.options.find(o => o.id === common) : null;
+      const missOpt = missId ? q.options.find(o => o.id === missId) : null;
+      return { q, i, st, acc, common, commonOpt, commonCount, missId, missOpt, missCount };
     }).sort((a, b) => (a.acc === null ? 101 : a.acc) - (b.acc === null ? 101 : b.acc));
 
     $('#blindSpots').innerHTML = rows.map((r, rank) => {
       const isBlind = r.acc !== null && r.acc < 70;
       const color = r.acc === null ? 'bg-slate-300' : r.acc < 50 ? 'bg-rose-500' : r.acc < 70 ? 'bg-amber-400' : 'bg-emerald-500';
+      const answerLabel = splitAnswer(r.q.answer).map(x => x.toUpperCase()).join('、');
+      const typeTag = checkType(r.q) === 'multiple' ? '｜多選' : '｜單選';
+      let wrongText = '｜沒有錯誤作答';
+      if (checkType(r.q) === 'multiple' && r.common) {
+        wrongText = '｜常見錯誤組合：<b class="text-rose-600">' + esc(formatAnswerIds(r.q, r.common)) + '</b>（' + r.commonCount + ' 人）' +
+          (r.missOpt ? '｜最常判斷失準的選項：<b class="text-rose-600">' + r.missId.toUpperCase() + '. ' + esc(r.missOpt.text) + '</b>（' + r.missCount + ' 人次）' : '');
+      } else if (r.commonOpt) {
+        wrongText = '｜常見錯誤選項：<b class="text-rose-600">' + r.common.toUpperCase() + '. ' + esc(r.commonOpt.text) + '</b>（' + r.commonCount + ' 人）';
+      } else if (r.common) {
+        wrongText = '｜常見錯誤作答：<b class="text-rose-600">' + esc(formatAnswerIds(r.q, r.common)) + '</b>（' + r.commonCount + ' 人）';
+      }
       return '<div class="rounded-xl border p-3 ' + (isBlind && rank === 0 ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200') + '">' +
         '<div class="flex flex-wrap items-center gap-2"><span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-white">第 ' + (rank + 1) + ' 名</span>' +
         (isBlind && rank === 0 ? '<span class="text-xs px-2 py-0.5 rounded-full bg-rose-600 text-white">⚠️ 最需加強</span>' : '') +
         '<span class="text-sm font-medium">第 ' + (r.i + 1) + ' 題：' + esc(r.q.question) + '</span></div>' +
         '<div class="flex items-center gap-2 mt-2"><div class="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bar-fill ' + color + '" style="width:' + (r.acc || 0) + '%"></div></div>' +
-        '<span class="text-sm font-bold w-24 text-right">' + (r.acc === null ? '尚無作答' : '答對率 ' + r.acc + '%') + '</span></div>' +
-        '<p class="text-xs text-slate-500 mt-1">作答 ' + r.st.total + ' 人｜正確答案：' + r.q.answer.toUpperCase() +
-        (r.commonOpt ? '｜常見錯誤選項：<b class="text-rose-600">' + r.common.toUpperCase() + '. ' + esc(r.commonOpt.text) + '</b>（' + r.commonCount + ' 人）' : '｜沒有錯誤作答') + '</p></div>';
+        '<span class="text-sm font-bold w-24 shrink-0 whitespace-nowrap text-right">' + (r.acc === null ? '尚無作答' : '答對率 ' + r.acc + '%') + '</span></div>' +
+        '<p class="text-xs text-slate-500 mt-1">作答 ' + r.st.total + ' 人｜正確答案：' + answerLabel + typeTag + wrongText + '</p></div>';
     }).join('');
   }
 
   function draftValue(key, fallback) { return View.drafts[key] !== undefined ? View.drafts[key] : (fallback || ''); }
 
   function renderSubmissions() {
-    const list = (View.data.submissions || []).filter(s => View.subFilter === 'all' || s.status === View.subFilter)
+    const list = (View.data.submissions || []).filter(s => (View.subFilter === 'all' || s.status === View.subFilter) && (View.taskFilter === 'all' || s.taskId === View.taskFilter))
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     const box = $('#submissionList');
     if (!list.length) { box.innerHTML = '<p class="text-sm text-slate-500">目前沒有符合條件的實作繳交。</p>'; return; }
@@ -641,6 +746,7 @@ const COURSE_CONFIG = {
       const hist = (s.history || []).slice().reverse();
       return '<div class="rounded-xl border border-slate-200 p-3">' +
         '<div class="flex flex-wrap items-center gap-2"><b>' + esc(s.name || '學員') + '</b><span class="text-xs text-slate-500">' + esc(s.unit || '') + '</span>' +
+        '<span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">' + esc(taskTitle(s.taskId)) + '</span>' +
         '<span class="text-xs px-2 py-0.5 rounded-full font-medium ' + st.cls + '">' + st.text + '</span>' +
         '<span class="text-xs text-slate-500">第 ' + s.revision + ' 版｜更新 ' + fmtTime(s.updatedAt) + '</span></div>' +
         (link ? '<p class="text-sm mt-1">🔗 <a class="text-teal-700 underline break-all" target="_blank" rel="noopener noreferrer" href="' + esc(link) + '">' + esc(link) + '</a></p>' : '') +
@@ -748,7 +854,8 @@ const COURSE_CONFIG = {
       let common = null, cnt = 0;
       Object.keys(st.wrongOptions).forEach(o => { if (st.wrongOptions[o] > cnt) { common = o; cnt = st.wrongOptions[o]; } });
       const co = common ? q.options.find(o => o.id === common) : null;
-      return { i: i + 1, q: q.question, acc: st.total ? Math.round(st.correct / st.total * 100) : null, common: co ? co.id.toUpperCase() + '. ' + co.text : '', cnt };
+      const commonLabel = co ? co.id.toUpperCase() + '. ' + co.text : (common ? formatAnswerIds(q, common) : '');
+      return { i: i + 1, q: q.question, acc: st.total ? Math.round(st.correct / st.total * 100) : null, common: commonLabel, cnt };
     }).filter(x => x.acc !== null).sort((a, b) => a.acc - b.acc);
     const low = (d.understanding.responses || []).filter(r => r.score <= 2);
     const weak = spots[0];
@@ -784,7 +891,7 @@ const COURSE_CONFIG = {
         text = demoAiSummary();
       } else {
         const questionMap = {};
-        COURSE_CONFIG.checks.forEach((q, i) => { questionMap[q.id] = { 題號: i + 1, 題目: q.question, 正確答案: q.answer, 選項: q.options }; });
+        COURSE_CONFIG.checks.forEach((q, i) => { questionMap[q.id] = { 題號: i + 1, 題型: checkType(q), 題目: q.question, 正確答案: q.answer, 選項: q.options }; });
         const res = await ApiClient.call('aiDiagnose', { courseTitle: COURSE_CONFIG.title, questionMap });
         text = res.text;
       }
@@ -818,16 +925,16 @@ const COURSE_CONFIG = {
     rows.push([]);
     rows.push(['【即時投票】']);
     rows.push(['投票題目', '選項', '票數', '比例(%)']);
-    COURSE_CONFIG.polls.forEach(p => {
+    getPolls().forEach(p => {
       const st = d.polls[p.id] || { total: 0, counts: {} };
       p.options.forEach(o => { const c = st.counts[o.id] || 0; rows.push([p.question, o.text, c, st.total ? Math.round(c / st.total * 100) : 0]); });
     });
     rows.push([]);
     rows.push(['【概念檢核】']);
-    rows.push(['題號', '題目', '作答人數', '答對人數', '答對率(%)']);
+    rows.push(['題號', '題型', '題目', '作答人數', '答對人數', '答對率(%)']);
     COURSE_CONFIG.checks.forEach((q, i) => {
       const st = d.checks[q.id] || { total: 0, correct: 0 };
-      rows.push([i + 1, q.question, st.total, st.correct, st.total ? Math.round(st.correct / st.total * 100) : '']);
+      rows.push([i + 1, checkType(q) === 'multiple' ? '多選' : '單選', q.question, st.total, st.correct, st.total ? Math.round(st.correct / st.total * 100) : '']);
     });
     rows.push([]);
     rows.push(['【理解度回報】']);
@@ -835,8 +942,8 @@ const COURSE_CONFIG = {
     (d.understanding.responses || []).forEach(r => rows.push([r.name, r.unit, r.score, r.comment, r.time]));
     rows.push([]);
     rows.push(['【實作繳交】']);
-    rows.push(['姓名', '單位/組別', '作品連結', '文字說明', '修訂次數', '狀態', '講師回饋', '最後更新']);
-    (d.submissions || []).forEach(s => rows.push([s.name, s.unit, s.link, s.content, s.revision, (STATUS_LABEL[s.status] || {}).text || s.status, s.feedback, s.updatedAt]));
+    rows.push(['姓名', '單位/組別', '任務', '作品連結', '文字說明', '修訂次數', '狀態', '講師回饋', '最後更新']);
+    (d.submissions || []).forEach(s => rows.push([s.name, s.unit, taskTitle(s.taskId), s.link, s.content, s.revision, (STATUS_LABEL[s.status] || {}).text || s.status, s.feedback, s.updatedAt]));
     rows.push([]);
     rows.push(['【提問牆】']);
     rows.push(['提問者', '提問內容', '按讚數', '講師回覆', '是否已解決', '時間']);
@@ -890,6 +997,7 @@ const COURSE_CONFIG = {
       loadDashboard(true);
     });
     $('#subFilter').addEventListener('change', e => { View.subFilter = e.target.value; renderSubmissions(); });
+    $('#taskFilter').addEventListener('change', e => { View.taskFilter = e.target.value; renderSubmissions(); });
 
     document.addEventListener('click', e => {
       const t = e.target.closest('button');
@@ -917,6 +1025,7 @@ const COURSE_CONFIG = {
     $('#gasUrlInput').value = Settings.gasUrl;
     $('#pinInput').value = Settings.pin;
     $('#pollSelect').value = String(Settings.pollMs);
+    $('#taskFilter').innerHTML = '<option value="all">全部任務</option>' + getTasks().map(t => '<option value="' + esc(t.id) + '">' + esc(t.title) + '</option>').join('');
     Sound.render();
     renderMode();
     bindEvents();
