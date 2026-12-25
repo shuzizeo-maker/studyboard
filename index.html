@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>動態線上講義 × 課程回饋系統</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html { -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; }
+  .fade-in { animation: fadeIn .45s ease both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+<header class="bg-white/90 backdrop-blur border-b border-slate-200">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4">
+    <p class="text-xs font-medium text-teal-700">第一版公版輪廓</p>
+    <h1 class="text-xl sm:text-2xl font-bold text-teal-800 mt-1">動態線上講義 × 課程回饋系統</h1>
+    <p class="text-sm text-slate-500 mt-1">學員在講義中互動，講師在儀表板即時掌握學習狀況。</p>
+  </div>
+</header>
+
+<main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+  <section class="fade-in rounded-2xl bg-gradient-to-br from-teal-700 to-teal-500 text-white p-5 sm:p-7 shadow">
+    <p class="text-xs opacity-80">已內建預設 GAS 連線</p>
+    <h2 class="text-lg sm:text-xl font-bold mt-1">講義與儀表板預設連上正式後端</h2>
+    <p class="mt-2 text-sm sm:text-[15px] leading-relaxed opacity-95">
+      學員講義與講師儀表板已填入 Google Apps Script 網址，資料會寫入 Google Sheets，不同裝置也能一起參與。
+      講師儀表板仍可在畫面切回本機示範模式；若要把講義改回示範模式，將 <code class="bg-white/15 px-1.5 py-0.5 rounded">gasUrl</code> 改回空字串即可。
+    </p>
+  </section>
+
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <a href="handout.html" class="fade-in group block bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 hover:border-teal-400 hover:shadow-md transition">
+      <p class="text-3xl mb-3" aria-hidden="true">📘</p>
+      <h2 class="text-lg font-bold text-teal-800">進入學員動態講義</h2>
+      <p class="text-sm text-slate-500 mt-1">handout.html</p>
+      <p class="text-sm text-slate-600 mt-3 leading-relaxed">閱讀章節、即時投票、概念檢核、理解度回報、繳交實作與提問。</p>
+      <span class="inline-flex items-center mt-4 text-sm font-medium text-teal-700 group-hover:text-teal-800">開啟講義 →</span>
+    </a>
+
+    <a href="dashboard.html" class="fade-in group block bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 hover:border-teal-400 hover:shadow-md transition">
+      <p class="text-3xl mb-3" aria-hidden="true">📊</p>
+      <h2 class="text-lg font-bold text-teal-800">開啟講師即時儀表板</h2>
+      <p class="text-sm text-slate-500 mt-1">dashboard.html</p>
+      <p class="text-sm text-slate-600 mt-3 leading-relaxed">查看參與人數、投票分布、概念盲點，並批改實作、回覆提問。</p>
+      <span class="inline-flex items-center mt-4 text-sm font-medium text-teal-700 group-hover:text-teal-800">開啟儀表板 →</span>
+    </a>
+  </section>
+
+  <section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+    <h2 class="text-base font-bold text-teal-800 mb-2">之後如何換課</h2>
+    <ul class="list-disc pl-5 text-sm text-slate-600 space-y-2 leading-relaxed">
+      <li>同一場次換內容：修改 <code class="bg-slate-100 px-1.5 py-0.5 rounded">handout.html</code> 與 <code class="bg-slate-100 px-1.5 py-0.5 rounded">dashboard.html</code> 最上方的 <code class="bg-slate-100 px-1.5 py-0.5 rounded">COURSE_CONFIG</code>（課程代碼、章節、投票、檢核題需兩邊一致）。</li>
+      <li>一庫多課：把這兩個檔案複製到場次子資料夾，例如 <code class="bg-slate-100 px-1.5 py-0.5 rounded">sessions/math-2027/</code>，再各自修改該資料夾內的 <code class="bg-slate-100 px-1.5 py-0.5 rounded">COURSE_CONFIG</code>。</li>
+      <li>目前已內建預設 GAS 連線。若要改用其他後端，更新兩邊 <code class="bg-slate-100 px-1.5 py-0.5 rounded">COURSE_CONFIG</code> 的 GAS 網址即可；講師儀表板也可在畫面手動切換。</li>
+    </ul>
+    <p class="text-xs text-slate-500 mt-4">部署與後端設定請見倉庫中的 <span class="font-medium">SETUP.md</span> 與 <span class="font-medium">README.md</span>。</p>
+  </section>
+</main>
+
+<footer class="text-center text-sm text-slate-500 py-8">原創：萬城多學</footer>
+
+</body>
+</html>

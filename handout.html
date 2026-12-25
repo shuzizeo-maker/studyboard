@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>動態線上講義</title>
+<!-- Tailwind CSS CDN（不需任何建置流程） -->
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* ===== 基礎樣式與動畫 ===== */
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; }
+  .fade-in { animation: fadeIn .45s ease both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .pop { animation: pop .35s cubic-bezier(.2,.9,.3,1.4) both; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .bar-fill { transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .toast-in { animation: toastIn .3s ease both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  section[data-section] { scroll-margin-top: 120px; }
+  .nav-link.active { background: #0f766e; color: #fff; }
+  /* 手機／平板：章節導覽改為可橫向滑動的頁籤列 */
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+<!-- =====================================================================
+     ★★★ 課程設定區 COURSE_CONFIG ★★★
+     換課時「只需要修改這個區塊」：課程名稱、章節內容、投票、檢核題、問卷、實作任務。
+     已內建預設 GAS Web App 網址；若將 gasUrl 改回空字串 ""，則自動使用「本機示範模式」。
+     ===================================================================== -->
+<script>
+const COURSE_CONFIG = {
+  // 課程代碼：同一門課的學員講義與講師儀表板必須相同，用來區分不同課程的資料
+  courseId: "ai-classroom-demo-2026",
+
+  // GAS Web App 網址（部署後取得，格式為 https://script.google.com/macros/s/XXXX/exec）
+  // 已內建正式後端；若改回空字串 "" 即切換為本機示範模式
+  gasUrl: "https://script.google.com/macros/s/AKfycbzxLAXMGbLKPOo3uCByyE2lLtq0_LV9_TRaISwg6hOtFcBxNvfaK0eKz7m1IwEsnu_CPA/exec",
+
+  // 課程基本資訊
+  title: "AI 融入課堂實作研習 — 公版示範課程",
+  subtitle: "動態線上講義 × 課程即時回饋系統",
+  audience: "教師增能研習",
+  duration: "約 90 分鐘",
+
+  // 章節內容（講義本文）。body 可使用簡單 HTML。
+  sections: [
+    {
+      id: "intro",
+      title: "課程導讀",
+      icon: "📘",
+      body: "<p>歡迎參加本次研習！這份動態講義會陪你完成今天的學習歷程。你可以直接在講義中投票、作答、回報理解度、繳交實作並提問，講師會即時看到大家的學習狀況並給予回饋。</p>" +
+            "<ul class='list-disc pl-6 mt-2 space-y-1'><li>請先點右上角「設定身分」填寫姓名與單位。</li><li>每個互動完成後，資料會即時送到講師儀表板。</li><li>實作被退回修正時，可以在同一處重新提交修正版。</li></ul>"
+    },
+    {
+      id: "concept",
+      title: "AI 融入教學的三個層次",
+      icon: "🧠",
+      body: "<p>生成式 AI 融入課堂，可以從三個層次思考：</p>" +
+            "<ol class='list-decimal pl-6 mt-2 space-y-1'><li><b>教師備課</b>：協助設計教案、學習單與評量。</li><li><b>課堂引導</b>：作為提問鷹架、即時回饋與差異化支持。</li><li><b>學生學習</b>：讓學生學會提問、查證與反思 AI 產出。</li></ol>" +
+            "<p class='mt-2'>重點不是「用了哪個工具」，而是「學生是否因此更投入思考」。</p>"
+    },
+    {
+      id: "prompt",
+      title: "好提示詞的四個要素",
+      icon: "✍️",
+      body: "<p>一個清楚的提示詞通常包含：<b>角色</b>、<b>任務</b>、<b>對象與情境</b>、<b>輸出格式</b>。</p>" +
+            "<p class='mt-2 p-3 bg-teal-50 rounded-lg border border-teal-100'>範例：「你是一位國小六年級數學老師（角色），請設計一份分數除法的形成性評量（任務），對象是程度差異大的班級（對象與情境），請以表格列出題目、評量目標與常見迷思（輸出格式）。」</p>"
+    }
+  ],
+
+  // 即時投票
+  polls: [
+    {
+      id: "poll-1",
+      sectionTitle: "暖身投票",
+      question: "你目前在課堂中使用生成式 AI 的頻率是？",
+      options: [
+        { id: "a", text: "幾乎每天使用" },
+        { id: "b", text: "每週使用幾次" },
+        { id: "c", text: "偶爾嘗試過" },
+        { id: "d", text: "還沒有使用過" }
+      ]
+    }
+  ],
+
+  // 概念檢核題組（單選）
+  checks: [
+    {
+      id: "chk-1",
+      question: "下列哪一個提示詞最符合「角色、任務、對象、格式」四要素？",
+      options: [
+        { id: "a", text: "幫我寫教案" },
+        { id: "b", text: "你是國小自然老師，請為五年級設計一份水溶液酸鹼性的探究學習單，以表格呈現活動步驟與評量重點" },
+        { id: "c", text: "自然課要怎麼上比較好？" },
+        { id: "d", text: "給我一些教學點子" }
+      ],
+      answer: "b",
+      explanation: "選項 b 同時說明了角色（國小自然老師）、任務（設計探究學習單）、對象（五年級）與格式（表格），AI 較能產出符合需求的內容。"
+    },
+    {
+      id: "chk-2",
+      question: "學生使用生成式 AI 查找資料後，最重要的學習行為是？",
+      options: [
+        { id: "a", text: "直接複製 AI 的回答當作作業" },
+        { id: "b", text: "只要答案看起來合理就不用再確認" },
+        { id: "c", text: "比對其他可靠來源，查證內容是否正確" },
+        { id: "d", text: "請 AI 把答案寫得更長" }
+      ],
+      answer: "c",
+      explanation: "生成式 AI 可能產生看似合理但不正確的內容，培養學生查證與批判思考的習慣，是 AI 融入學習的核心素養。"
+    },
+    {
+      id: "chk-3",
+      question: "形成性評量的主要目的是什麼？",
+      options: [
+        { id: "a", text: "在學習過程中了解學生理解情形，即時調整教學" },
+        { id: "b", text: "在學期結束時給學生一個總成績" },
+        { id: "c", text: "比較不同班級的排名" },
+        { id: "d", text: "減少老師批改作業的時間" }
+      ],
+      answer: "a",
+      explanation: "形成性評量發生在學習過程中，目的是掌握學習狀況並即時回饋與調整教學，而不是只為了給分或排名。"
+    }
+  ],
+
+  // 理解度自評／課中問卷
+  survey: {
+    title: "理解度回報",
+    prompt: "到目前為止，你對今天的內容理解程度如何？",
+    levels: [
+      { score: 1, label: "還很模糊", emoji: "😵" },
+      { score: 2, label: "有點吃力", emoji: "😕" },
+      { score: 3, label: "大致理解", emoji: "🙂" },
+      { score: 4, label: "理解良好", emoji: "😊" },
+      { score: 5, label: "完全掌握", emoji: "🤩" }
+    ],
+    commentPlaceholder: "想請講師再說明的地方，或今天的收穫（可留空）"
+  },
+
+  // 實作任務
+  task: {
+    id: "task-1",
+    title: "實作任務：設計一個 AI 融入課堂的活動",
+    description: "請選擇一個你熟悉的單元，設計一個 10 分鐘的 AI 融入課堂小活動，並寫下提示詞草稿。完成後貼上作品連結或直接在下方輸入說明。",
+    checklist: [
+      "寫出活動目標與適用年級",
+      "說明 AI 在活動中扮演的角色（備課／引導／學生學習）",
+      "附上至少一個提示詞草稿",
+      "說明如何確認學生真的理解"
+    ]
+  },
+
+  // 學員端自動同步間隔（毫秒），用來取得講師回饋與提問牆更新；設為 0 可關閉
+  syncIntervalMs: 30000
+};
+</script>
+
+<!-- =====================================================================
+     頂部工具列
+     ===================================================================== -->
+<header class="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-slate-200">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-2 sm:gap-3">
+    <div class="min-w-0 flex-1">
+      <h1 id="courseTitle" class="text-base sm:text-lg font-bold text-teal-800 truncate"></h1>
+      <p id="courseSubtitle" class="text-xs text-slate-500 truncate"></p>
+    </div>
+    <span id="modeBadge" class="shrink-0 text-xs px-2 py-1 rounded-full font-medium"></span>
+    <button id="soundToggle" type="button" class="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-lg" title="音效開關" aria-label="音效開關">🔔</button>
+    <button id="identityBtn" type="button" class="shrink-0 text-xs sm:text-sm px-3 py-2 rounded-full bg-teal-700 text-white hover:bg-teal-800">👤 <span id="identityLabel">設定身分</span></button>
+  </div>
+  <!-- 閱讀進度條 -->
+  <div class="h-1.5 bg-slate-100">
+    <div id="readProgress" class="h-full bg-gradient-to-r from-teal-500 to-amber-400 bar-fill" style="width:0%"></div>
+  </div>
+  <!-- 手機／平板章節頁籤 -->
+  <nav id="mobileNav" class="lg:hidden flex gap-2 overflow-x-auto no-scrollbar px-3 py-2 border-t border-slate-100"></nav>
+</header>
+
+<div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 lg:py-6 flex gap-6">
+  <!-- 桌機側邊欄章節導覽 -->
+  <aside class="hidden lg:block w-60 shrink-0">
+    <nav id="sideNav" class="sticky top-28 space-y-1 bg-white rounded-2xl shadow-sm border border-slate-200 p-3"></nav>
+  </aside>
+
+  <main id="mainContent" class="flex-1 min-w-0 space-y-6"></main>
+</div>
+
+<footer class="text-center text-sm text-slate-500 py-8">原創：萬城多學</footer>
+
+<!-- 身分設定對話框 -->
+<div id="identityModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 pop">
+    <h2 class="text-lg font-bold text-teal-800 mb-1">學員身分設定</h2>
+    <p class="text-xs text-slate-500 mb-4">資料只會儲存在這台裝置，下次開啟不用重新輸入。</p>
+    <label class="block text-sm font-medium mb-1">姓名或暱稱</label>
+    <input id="inputName" maxlength="30" class="w-full border border-slate-300 rounded-lg px-3 py-2 mb-3" placeholder="例如：王老師">
+    <label class="block text-sm font-medium mb-1">單位／組別</label>
+    <input id="inputUnit" maxlength="40" class="w-full border border-slate-300 rounded-lg px-3 py-2 mb-4" placeholder="例如：第一組／嘉蘭國小">
+    <div class="flex justify-end gap-2">
+      <button id="identityCancel" type="button" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm">取消</button>
+      <button id="identitySave" type="button" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast 提示 -->
+<div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 items-center pointer-events-none w-[92%] max-w-sm"></div>
+
+<!-- =====================================================================
+     程式邏輯（原生 JavaScript）
+     ===================================================================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* ===================================================================
+   *  A. 安全儲存層：localStorage 包 try/catch，失敗時改用記憶體備援
+   *     （Google Sites iframe、無痕模式或封鎖 Cookie 時可能無法使用 localStorage）
+   * =================================================================== */
+  const SafeStorage = (function () {
+    const memory = {};
+    let available = false;
+    try {
+      const k = '__wancheng_test__';
+      window.localStorage.setItem(k, '1');
+      window.localStorage.removeItem(k);
+      available = true;
+    } catch (e) { available = false; }
+    return {
+      available: available,
+      get(key) {
+        if (available) { try { const v = window.localStorage.getItem(key); if (v !== null) return v; } catch (e) {} }
+        return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
+      },
+      set(key, value) {
+        memory[key] = String(value);
+        if (available) { try { window.localStorage.setItem(key, String(value)); } catch (e) {} }
+      },
+      remove(key) {
+        delete memory[key];
+        if (available) { try { window.localStorage.removeItem(key); } catch (e) {} }
+      }
+    };
+  })();
+
+  const PREFIX = 'wancheng_handout_demo_v1';
+  const DATA_KEY = PREFIX + ':' + COURSE_CONFIG.courseId;      // 示範模式共用資料（講義與儀表板互通）
+  const PROFILE_KEY = PREFIX + ':profile';                      // 學員身分
+  const SOUND_KEY = PREFIX + ':sound';                          // 音效開關
+  const MINE_KEY = PREFIX + ':mine:' + COURSE_CONFIG.courseId;  // 個人作答紀錄（檢核、問卷）
+
+  /* ===================================================================
+   *  B. 工具函式
+   * =================================================================== */
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeUrl(u) {
+    const s = String(u || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function nowIso() { return new Date().toISOString(); }
+  function uid(prefix) { return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function toast(msg, type) {
+    const box = $('#toastBox');
+    const el = document.createElement('div');
+    const color = type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-500' : 'bg-slate-800';
+    el.className = 'toast-in pointer-events-auto text-white text-sm px-4 py-2 rounded-xl shadow-lg ' + color;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, 2600);
+  }
+
+  /* ===================================================================
+   *  C. 音效模組：Web Audio API 合成，不需外部音檔
+   * =================================================================== */
+  const Sound = {
+    enabled: SafeStorage.get(SOUND_KEY) !== 'off',
+    ctx: null,
+    ensure() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) { try { this.ctx = new AC(); } catch (e) { this.ctx = null; } }
+      }
+      if (this.ctx && this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) {} }
+      return this.ctx;
+    },
+    tone(freq, start, dur, type, vol) {
+      const ctx = this.ctx;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + start;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(vol || 0.18, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    },
+    play(kind) {
+      if (!this.enabled || !this.ensure()) return;
+      try {
+        if (kind === 'click') this.tone(880, 0, 0.08, 'triangle', 0.12);
+        else if (kind === 'correct') { this.tone(784, 0, 0.12, 'sine'); this.tone(1175, 0.1, 0.18, 'sine'); }
+        else if (kind === 'wrong') { this.tone(330, 0, 0.16, 'sine', 0.14); this.tone(262, 0.14, 0.22, 'sine', 0.14); }
+        else if (kind === 'submit') { this.tone(659, 0, 0.1, 'sine'); this.tone(880, 0.08, 0.1, 'sine'); this.tone(1319, 0.16, 0.22, 'sine'); }
+      } catch (e) {}
+    },
+    toggle() {
+      this.enabled = !this.enabled;
+      SafeStorage.set(SOUND_KEY, this.enabled ? 'on' : 'off');
+      this.render();
+      if (this.enabled) this.play('click');
+    },
+    render() { $('#soundToggle').textContent = this.enabled ? '🔔' : '🔕'; }
+  };
+
+  /* ===================================================================
+   *  D. 學員身分
+   * =================================================================== */
+  const Profile = {
+    data: null,
+    load() {
+      try { this.data = JSON.parse(SafeStorage.get(PROFILE_KEY) || 'null'); } catch (e) { this.data = null; }
+      if (!this.data || !this.data.studentId) {
+        this.data = { studentId: uid('stu'), name: '', unit: '' };
+        this.save();
+      }
+      return this.data;
+    },
+    save() { SafeStorage.set(PROFILE_KEY, JSON.stringify(this.data)); },
+    render() {
+      $('#identityLabel').textContent = this.data.name ? this.data.name + (this.data.unit ? '｜' + this.data.unit : '') : '設定身分';
+    },
+    /** 送出前確認已填姓名；未填則開啟對話框 */
+    ensure() {
+      if (this.data.name) return true;
+      toast('請先設定姓名，方便講師辨識你的回饋', 'warn');
+      openIdentity();
+      return false;
+    }
+  };
+
+  function openIdentity() {
+    $('#inputName').value = Profile.data.name || '';
+    $('#inputUnit').value = Profile.data.unit || '';
+    const m = $('#identityModal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+    setTimeout(() => $('#inputName').focus(), 50);
+  }
+  function closeIdentity() { const m = $('#identityModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+  /* ===================================================================
+   *  E. 本機示範資料（擬真範例資料，供講義與儀表板互通測試）
+   * =================================================================== */
+  function seedDemoData() {
+    const t = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
+    const people = [
+      ['demo_01', '林老師', '第一組'], ['demo_02', '陳老師', '第一組'], ['demo_03', '黃老師', '第二組'],
+      ['demo_04', '張老師', '第二組'], ['demo_05', '李老師', '第三組'], ['demo_06', '吳老師', '第三組'],
+      ['demo_07', '蔡老師', '第四組'], ['demo_08', '劉老師', '第四組']
+    ];
+    const pollAns = ['b', 'c', 'b', 'd', 'a', 'c', 'b', 'c'];
+    const pollOpt = COURSE_CONFIG.polls[0].options;
+    const polls = people.map((p, i) => ({
+      studentId: p[0], name: p[1], unit: p[2], pollId: 'poll-1', optionId: pollAns[i],
+      optionText: (pollOpt.find(o => o.id === pollAns[i]) || {}).text || '', ts: t(50 - i)
+    }));
+    // 概念檢核：第 2 題刻意安排較多人答錯，方便展示「概念盲點」
+    const checkAns = [
+      ['b', 'c', 'a'], ['b', 'a', 'a'], ['a', 'b', 'a'], ['b', 'a', 'a'],
+      ['b', 'c', 'b'], ['c', 'a', 'a'], ['b', 'c', 'a'], ['b', 'b', 'c']
+    ];
+    const checks = [];
+    people.forEach((p, i) => {
+      COURSE_CONFIG.checks.forEach((q, qi) => {
+        if (i === 7 && qi === 2) return; // 有人尚未完成全部題目
+        const opt = checkAns[i][qi];
+        checks.push({ studentId: p[0], name: p[1], unit: p[2], questionId: q.id, optionId: opt,
+          correct: opt === q.answer, questionText: q.question, ts: t(40 - i) });
+      });
+    });
+    const scores = [4, 3, 2, 3, 5, 2, 4, 3];
+    const comments = ['提示詞四要素很實用', '想知道學生使用 AI 時如何避免抄襲', '', '希望有更多國小低年級的例子',
+      '儀表板可以馬上看到大家的狀況，很棒', '形成性評量和總結性評量的差別還不太確定', '期待下午的實作', ''];
+    const surveys = people.map((p, i) => ({ studentId: p[0], name: p[1], unit: p[2], score: scores[i], comment: comments[i], ts: t(30 - i) }));
+    const mkSub = (p, link, content, rev, status, feedback, hist) => ({
+      studentId: p[0], name: p[1], unit: p[2], taskId: COURSE_CONFIG.task.id, link, content,
+      revision: rev, status, feedback, createdAt: t(25), updatedAt: t(10), history: hist
+    });
+    const submissions = [
+      mkSub(people[0], 'https://example.com/works/lin', '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', 1, 'passed', '設計很棒！可以再加入學生互評的環節。',
+        [{ revision: 1, link: 'https://example.com/works/lin', content: '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', time: t(25) }]),
+      mkSub(people[2], '', '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', 1, 'revise', '請補充提示詞草稿，並說明如何確認學生理解改寫的重點。',
+        [{ revision: 1, link: '', content: '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', time: t(22) }]),
+      mkSub(people[4], 'https://example.com/works/li', '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', 2, 'pending', '第一版缺少查證步驟，請補上。',
+        [{ revision: 1, link: '', content: '社會課：AI 扮演歷史人物，學生提問。', time: t(24) },
+         { revision: 2, link: 'https://example.com/works/li', content: '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', time: t(8) }]),
+      mkSub(people[5], '', '自然課：請 AI 協助整理實驗紀錄的表格格式。', 1, 'pending', '',
+        [{ revision: 1, link: '', content: '自然課：請 AI 協助整理實驗紀錄的表格格式。', time: t(15) }])
+    ];
+    const questions = [
+      { id: 'q_demo1', studentId: 'demo_02', name: '陳老師', anonymous: false, text: '如果學校網路不穩，AI 工具可以離線備課嗎？', likes: 3, likers: ['demo_03', 'demo_04', 'demo_06'], reply: '可以先在網路穩定時產生內容並下載保存，課堂上再使用離線版本。', resolved: true, createdAt: t(35), updatedAt: t(20) },
+      { id: 'q_demo2', studentId: 'demo_04', name: '匿名學員', anonymous: true, text: '學生年紀小，可以直接讓他們操作生成式 AI 嗎？', likes: 5, likers: ['demo_01', 'demo_02', 'demo_05', 'demo_07', 'demo_08'], reply: '', resolved: false, createdAt: t(28), updatedAt: t(28) },
+      { id: 'q_demo3', studentId: 'demo_06', name: '吳老師', anonymous: false, text: '提示詞中的「角色」一定要寫嗎？', likes: 2, likers: ['demo_01', 'demo_08'], reply: '', resolved: false, createdAt: t(18), updatedAt: t(18) }
+    ];
+    return { version: 1, courseId: COURSE_CONFIG.courseId, polls, checks, surveys, submissions, questions };
+  }
+
+  const DemoStore = {
+    read() {
+      let data = null;
+      try { data = JSON.parse(SafeStorage.get(DATA_KEY) || 'null'); } catch (e) { data = null; }
+      if (!data || !Array.isArray(data.polls)) {
+        data = seedDemoData();
+        this.write(data);
+      }
+      ['polls', 'checks', 'surveys', 'submissions', 'questions'].forEach(k => { if (!Array.isArray(data[k])) data[k] = []; });
+      return data;
+    },
+    write(data) { SafeStorage.set(DATA_KEY, JSON.stringify(data)); }
+  };
+
+  /* ===================================================================
+   *  F. 雙模式資料層 ApiClient
+   *     - gasUrl 為空：本機示範模式（localStorage）
+   *     - gasUrl 有值：GAS 連線模式（GET 帶 query；POST 用 text/plain 避開 CORS preflight）
+   * =================================================================== */
+  const ApiClient = {
+    mode: (COURSE_CONFIG.gasUrl && String(COURSE_CONFIG.gasUrl).trim()) ? 'gas' : 'demo',
+    url: String(COURSE_CONFIG.gasUrl || '').trim(),
+
+    async get(action, params) {
+      if (this.mode === 'demo') return DemoApi.handle(action, params || {});
+      const qs = new URLSearchParams(Object.assign({ action }, params || {}));
+      const res = await fetch(this.url + (this.url.indexOf('?') >= 0 ? '&' : '?') + qs.toString(), { method: 'GET', redirect: 'follow' });
+      return unwrap(await res.json());
+    },
+    async post(action, payload) {
+      if (this.mode === 'demo') return DemoApi.handle(action, payload || {});
+      const res = await fetch(this.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action }, payload || {})),
+        redirect: 'follow'
+      });
+      return unwrap(await res.json());
+    }
+  };
+  function unwrap(json) {
+    if (!json || json.ok !== true) throw new Error((json && json.error) || '伺服器回應格式不正確');
+    return json.data;
+  }
+
+  /** 示範模式的動作處理，回傳格式與 GAS 後端完全相同 */
+  const DemoApi = {
+    handle(action, p) {
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          try { resolve(this.run(action, p)); } catch (e) { reject(e); }
+        }, 120); // 模擬一點網路延遲
+      });
+    },
+    run(action, p) {
+      const db = DemoStore.read();
+      const sid = p.studentId;
+      const upsert = (arr, match, obj) => { const i = arr.findIndex(match); if (i >= 0) arr[i] = Object.assign({}, arr[i], obj); else arr.push(obj); };
+      switch (action) {
+        case 'getHandoutState': {
+          const polls = {};
+          db.polls.forEach(r => {
+            polls[r.pollId] = polls[r.pollId] || { total: 0, counts: {}, mine: '' };
+            polls[r.pollId].total++;
+            polls[r.pollId].counts[r.optionId] = (polls[r.pollId].counts[r.optionId] || 0) + 1;
+            if (sid && r.studentId === sid) polls[r.pollId].mine = r.optionId;
+          });
+          return {
+            polls,
+            questions: db.questions.map(q => pubQ(q, sid)),
+            submissions: sid ? db.submissions.filter(s => s.studentId === sid) : []
+          };
+        }
+        case 'submitPoll':
+          upsert(db.polls, r => r.studentId === sid && r.pollId === p.pollId,
+            { studentId: sid, name: p.name, unit: p.unit, pollId: p.pollId, optionId: p.optionId, optionText: p.optionText, ts: nowIso() });
+          DemoStore.write(db);
+          return this.run('getHandoutState', { studentId: sid }).polls;
+        case 'submitCheck':
+          upsert(db.checks, r => r.studentId === sid && r.questionId === p.questionId,
+            { studentId: sid, name: p.name, unit: p.unit, questionId: p.questionId, optionId: p.optionId, correct: !!p.correct, questionText: p.questionText, ts: nowIso() });
+          DemoStore.write(db);
+          return { saved: true };
+        case 'submitSurvey':
+          upsert(db.surveys, r => r.studentId === sid,
+            { studentId: sid, name: p.name, unit: p.unit, score: Number(p.score), comment: p.comment || '', ts: nowIso() });
+          DemoStore.write(db);
+          return { saved: true };
+        case 'submitWork': {
+          if (!p.link && !p.content) throw new Error('請至少填寫作品連結或文字說明。');
+          const taskId = p.taskId || 'task-1';
+          let sub = db.submissions.find(s => s.studentId === sid && s.taskId === taskId);
+          const now = nowIso();
+          if (!sub) {
+            sub = { studentId: sid, name: p.name, unit: p.unit, taskId, link: p.link || '', content: p.content || '',
+              revision: 1, status: 'pending', feedback: '', createdAt: now, updatedAt: now,
+              history: [{ revision: 1, link: p.link || '', content: p.content || '', time: now }] };
+            db.submissions.push(sub);
+          } else {
+            sub.revision = (sub.revision || 1) + 1;
+            sub.link = p.link || ''; sub.content = p.content || '';
+            sub.name = p.name; sub.unit = p.unit;
+            sub.status = 'pending'; sub.updatedAt = now;
+            sub.history = sub.history || [];
+            sub.history.push({ revision: sub.revision, link: sub.link, content: sub.content, time: now });
+          }
+          DemoStore.write(db);
+          return sub;
+        }
+        case 'askQuestion': {
+          if (!String(p.text || '').trim()) throw new Error('提問內容不可空白。');
+          const q = { id: uid('q'), studentId: sid, name: p.anonymous ? '匿名學員' : (p.name || '學員'), anonymous: !!p.anonymous,
+            text: String(p.text).trim(), likes: 0, likers: [], reply: '', resolved: false, createdAt: nowIso(), updatedAt: nowIso() };
+          db.questions.push(q);
+          DemoStore.write(db);
+          return pubQ(q, sid);
+        }
+        case 'likeQuestion': {
+          const q = db.questions.find(x => x.id === p.questionId);
+          if (!q) throw new Error('找不到這則提問。');
+          q.likers = q.likers || [];
+          const i = q.likers.indexOf(sid);
+          if (i >= 0) q.likers.splice(i, 1); else q.likers.push(sid);
+          q.likes = q.likers.length;
+          DemoStore.write(db);
+          return pubQ(q, sid);
+        }
+        default:
+          throw new Error('未知的動作：' + action);
+      }
+    }
+  };
+  function pubQ(q, sid) {
+    return { id: q.id, name: q.name, anonymous: !!q.anonymous, text: q.text, likes: q.likes || 0,
+      likedByMe: !!sid && (q.likers || []).indexOf(sid) >= 0, reply: q.reply || '', resolved: !!q.resolved,
+      createdAt: q.createdAt, updatedAt: q.updatedAt };
+  }
+
+  /* ===================================================================
+   *  G. 畫面狀態
+   * =================================================================== */
+  const State = {
+    remote: { polls: {}, questions: [], submissions: [] },
+    mine: { checks: {}, survey: null },
+    loadMine() { try { this.mine = Object.assign({ checks: {}, survey: null }, JSON.parse(SafeStorage.get(MINE_KEY) || '{}')); } catch (e) {} },
+    saveMine() { SafeStorage.set(MINE_KEY, JSON.stringify(this.mine)); }
+  };
+
+  const STATUS_LABEL = {
+    pending: { text: '待檢閱', cls: 'bg-amber-100 text-amber-800' },
+    revise: { text: '建議修正', cls: 'bg-rose-100 text-rose-700' },
+    passed: { text: '已通過', cls: 'bg-emerald-100 text-emerald-700' }
+  };
+
+  /* ===================================================================
+   *  H. 版面渲染
+   * =================================================================== */
+  function renderShell() {
+    document.title = COURSE_CONFIG.title;
+    $('#courseTitle').textContent = COURSE_CONFIG.title;
+    $('#courseSubtitle').textContent = COURSE_CONFIG.subtitle + '｜' + COURSE_CONFIG.audience + '｜' + COURSE_CONFIG.duration;
+    const badge = $('#modeBadge');
+    if (ApiClient.mode === 'demo') { badge.textContent = '🧪 示範模式'; badge.className = 'shrink-0 text-xs px-2 py-1 rounded-full font-medium bg-amber-100 text-amber-800'; }
+    else { badge.textContent = '☁️ GAS 連線'; badge.className = 'shrink-0 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800'; }
+
+    const navItems = COURSE_CONFIG.sections.map(s => ({ id: s.id, label: s.icon + ' ' + s.title }))
+      .concat(COURSE_CONFIG.polls.map(p => ({ id: 'sec-' + p.id, label: '📊 ' + (p.sectionTitle || '即時投票') })))
+      .concat([
+        { id: 'sec-checks', label: '✅ 概念檢核' },
+        { id: 'sec-survey', label: '🚦 理解度回報' },
+        { id: 'sec-task', label: '🛠️ 實作繳交' },
+        { id: 'sec-questions', label: '💬 提問牆' }
+      ]);
+    const linkHtml = navItems.map(n => '<a href="#' + n.id + '" data-nav="' + n.id + '" class="nav-link block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-teal-50 whitespace-nowrap">' + esc(n.label) + '</a>').join('');
+    $('#sideNav').innerHTML = '<p class="text-xs font-semibold text-slate-400 px-3 pb-1">章節導覽</p>' + linkHtml;
+    $('#mobileNav').innerHTML = navItems.map(n => '<a href="#' + n.id + '" data-nav="' + n.id + '" class="nav-link shrink-0 px-3 py-1.5 rounded-full text-xs bg-slate-100 text-slate-700">' + esc(n.label) + '</a>').join('');
+
+    const main = $('#mainContent');
+    let html = '';
+    // 課程資訊卡
+    html += '<section class="fade-in rounded-2xl bg-gradient-to-br from-teal-700 to-teal-500 text-white p-5 sm:p-7 shadow">' +
+      '<p class="text-xs opacity-80">動態線上講義</p><h2 class="text-xl sm:text-2xl font-bold mt-1">' + esc(COURSE_CONFIG.title) + '</h2>' +
+      '<p class="mt-2 text-sm opacity-90">' + esc(COURSE_CONFIG.subtitle) + '</p></section>';
+    // 章節
+    COURSE_CONFIG.sections.forEach(s => {
+      html += '<section id="' + s.id + '" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+        '<h3 class="text-lg font-bold text-teal-800 mb-3">' + s.icon + ' ' + esc(s.title) + '</h3>' +
+        '<div class="leading-relaxed text-[15px] space-y-2">' + s.body + '</div></section>';
+    });
+    // 投票
+    COURSE_CONFIG.polls.forEach(p => {
+      html += '<section id="sec-' + p.id + '" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+        '<h3 class="text-lg font-bold text-teal-800 mb-1">📊 ' + esc(p.sectionTitle || '即時投票') + '</h3>' +
+        '<p class="mb-3">' + esc(p.question) + '</p><div id="poll-' + p.id + '" class="space-y-2"></div>' +
+        '<p id="poll-total-' + p.id + '" class="text-xs text-slate-500 mt-2"></p></section>';
+    });
+    // 概念檢核
+    html += '<section id="sec-checks" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+      '<div class="flex items-center justify-between gap-2 mb-3"><h3 class="text-lg font-bold text-teal-800">✅ 概念檢核</h3>' +
+      '<span id="checkScore" class="text-xs px-2 py-1 rounded-full bg-teal-50 text-teal-800"></span></div>' +
+      '<div id="checkList" class="space-y-5"></div></section>';
+    // 理解度
+    html += '<section id="sec-survey" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+      '<h3 class="text-lg font-bold text-teal-800 mb-1">🚦 ' + esc(COURSE_CONFIG.survey.title) + '</h3>' +
+      '<p class="mb-3">' + esc(COURSE_CONFIG.survey.prompt) + '</p><div id="surveyLevels" class="grid grid-cols-5 gap-1.5 sm:gap-3"></div>' +
+      '<textarea id="surveyComment" rows="3" maxlength="500" class="mt-3 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="' + esc(COURSE_CONFIG.survey.commentPlaceholder) + '"></textarea>' +
+      '<div class="flex items-center justify-between mt-2"><span id="surveyStatus" class="text-xs text-slate-500"></span>' +
+      '<button id="surveySubmit" type="button" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">送出理解度回報</button></div></section>';
+    // 實作
+    const task = COURSE_CONFIG.task;
+    html += '<section id="sec-task" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+      '<h3 class="text-lg font-bold text-teal-800 mb-1">🛠️ ' + esc(task.title) + '</h3>' +
+      '<p class="text-[15px]">' + esc(task.description) + '</p>' +
+      '<ul class="list-disc pl-6 my-3 text-sm space-y-1">' + task.checklist.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>' +
+      '<div id="submissionStatus" class="mb-3"></div>' +
+      '<label class="block text-sm font-medium mb-1">作品連結（雲端文件、簡報或網址，可留空）</label>' +
+      '<input id="workLink" type="url" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm mb-3" placeholder="https://">' +
+      '<label class="block text-sm font-medium mb-1">文字說明</label>' +
+      '<textarea id="workContent" rows="4" maxlength="2000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="描述你的活動設計、提示詞草稿與評量方式"></textarea>' +
+      '<div class="flex justify-end mt-2"><button id="workSubmit" type="button" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">提交實作</button></div></section>';
+    // 提問牆
+    html += '<section id="sec-questions" data-section class="fade-in bg-white rounded-2xl shadow-sm border border-slate-200 p-5">' +
+      '<h3 class="text-lg font-bold text-teal-800 mb-3">💬 提問牆</h3>' +
+      '<textarea id="questionText" rows="2" maxlength="500" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="有任何疑問都可以在這裡提出"></textarea>' +
+      '<div class="flex items-center justify-between mt-2"><label class="text-sm flex items-center gap-2"><input id="questionAnon" type="checkbox" class="w-4 h-4"> 匿名提問</label>' +
+      '<button id="questionSubmit" type="button" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">送出提問</button></div>' +
+      '<div id="questionList" class="mt-4 space-y-3"></div></section>';
+    main.innerHTML = html;
+  }
+
+  /* ---------- 即時投票 ---------- */
+  function renderPolls() {
+    COURSE_CONFIG.polls.forEach(p => {
+      const box = $('#poll-' + p.id);
+      const stat = State.remote.polls[p.id] || { total: 0, counts: {}, mine: '' };
+      box.innerHTML = p.options.map(o => {
+        const c = stat.counts[o.id] || 0;
+        const pct = stat.total ? Math.round(c / stat.total * 100) : 0;
+        const mine = stat.mine === o.id;
+        return '<button type="button" data-poll="' + p.id + '" data-opt="' + o.id + '" class="relative w-full text-left rounded-xl border overflow-hidden px-3 py-2.5 transition ' +
+          (mine ? 'border-teal-600 ring-2 ring-teal-200' : 'border-slate-200 hover:border-teal-400') + '">' +
+          '<span class="absolute inset-y-0 left-0 bg-teal-100 bar-fill" style="width:' + pct + '%"></span>' +
+          '<span class="relative flex justify-between gap-2 text-sm"><span>' + (mine ? '✔ ' : '') + esc(o.text) + '</span>' +
+          '<span class="shrink-0 font-semibold text-teal-800">' + pct + '%（' + c + '）</span></span></button>';
+      }).join('');
+      $('#poll-total-' + p.id).textContent = '目前共 ' + stat.total + ' 票' + (stat.mine ? '｜你可以改選其他選項' : '｜點選選項即可投票');
+    });
+  }
+
+  async function vote(pollId, optionId) {
+    if (!Profile.ensure()) return;
+    Sound.play('click');
+    const poll = COURSE_CONFIG.polls.find(p => p.id === pollId);
+    const opt = poll.options.find(o => o.id === optionId);
+    try {
+      const polls = await ApiClient.post('submitPoll', {
+        courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, name: Profile.data.name, unit: Profile.data.unit,
+        pollId, optionId, optionText: opt ? opt.text : ''
+      });
+      State.remote.polls = polls || {};
+      renderPolls();
+      Sound.play('submit');
+      toast('投票成功！');
+    } catch (e) { toast('投票失敗：' + e.message, 'error'); }
+  }
+
+  /* ---------- 概念檢核 ---------- */
+  function renderChecks() {
+    const list = $('#checkList');
+    list.innerHTML = COURSE_CONFIG.checks.map((q, i) => {
+      const mine = State.mine.checks[q.id];
+      const opts = q.options.map(o => {
+        let cls = 'border-slate-200 hover:border-teal-400';
+        let mark = '';
+        if (mine) {
+          if (o.id === q.answer) { cls = 'border-emerald-500 bg-emerald-50'; mark = ' ✅'; }
+          else if (o.id === mine.optionId) { cls = 'border-rose-400 bg-rose-50'; mark = ' ❌'; }
+          else cls = 'border-slate-200 opacity-70';
+        }
+        return '<button type="button" data-check="' + q.id + '" data-opt="' + o.id + '" class="w-full text-left rounded-lg border px-3 py-2 text-sm transition ' + cls + '">' +
+          '<b class="mr-1">' + o.id.toUpperCase() + '.</b>' + esc(o.text) + mark + '</button>';
+      }).join('');
+      const explain = mine ? '<div class="pop mt-2 p-3 rounded-lg text-sm ' + (mine.correct ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800') + '">' +
+        '<b>' + (mine.correct ? '答對了！' : '再想想看，正確答案是 ' + q.answer.toUpperCase() + '。') + '</b> ' + esc(q.explanation) + '</div>' : '';
+      return '<div class="border-t border-slate-100 pt-4 first:border-0 first:pt-0"><p class="font-medium mb-2">第 ' + (i + 1) + ' 題：' + esc(q.question) + '</p>' +
+        '<div class="space-y-2">' + opts + '</div>' + explain + '</div>';
+    }).join('');
+    const answered = COURSE_CONFIG.checks.filter(q => State.mine.checks[q.id]);
+    const correct = answered.filter(q => State.mine.checks[q.id].correct).length;
+    $('#checkScore').textContent = answered.length ? '已作答 ' + answered.length + '/' + COURSE_CONFIG.checks.length + '｜個人答對率 ' + Math.round(correct / answered.length * 100) + '%' : '尚未作答';
+  }
+
+  async function answerCheck(qid, optionId) {
+    if (!Profile.ensure()) return;
+    const q = COURSE_CONFIG.checks.find(x => x.id === qid);
+    const correct = optionId === q.answer;
+    State.mine.checks[qid] = { optionId, correct };
+    State.saveMine();
+    renderChecks();
+    Sound.play(correct ? 'correct' : 'wrong');
+    try {
+      await ApiClient.post('submitCheck', {
+        courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, name: Profile.data.name, unit: Profile.data.unit,
+        questionId: qid, optionId, correct, questionText: q.question
+      });
+    } catch (e) { toast('作答已顯示，但同步失敗：' + e.message, 'warn'); }
+  }
+
+  /* ---------- 理解度問卷 ---------- */
+  let surveyChoice = 0;
+  function renderSurvey() {
+    const saved = State.mine.survey;
+    if (saved && !surveyChoice) { surveyChoice = saved.score; $('#surveyComment').value = saved.comment || ''; }
+    $('#surveyLevels').innerHTML = COURSE_CONFIG.survey.levels.map(l => {
+      const on = surveyChoice === l.score;
+      return '<button type="button" data-score="' + l.score + '" class="rounded-xl border p-2 text-center transition ' +
+        (on ? 'border-teal-600 bg-teal-50 ring-2 ring-teal-200 pop' : 'border-slate-200 hover:border-teal-400') + '">' +
+        '<div class="text-2xl sm:text-3xl">' + l.emoji + '</div><div class="text-xs font-bold mt-1">' + l.score + ' 分</div>' +
+        '<div class="text-[11px] text-slate-500 leading-tight">' + esc(l.label) + '</div></button>';
+    }).join('');
+    $('#surveyStatus').textContent = saved ? '上次送出：' + saved.score + ' 分（' + fmtTime(saved.time) + '），可修改後再次送出' : '尚未送出';
+  }
+
+  async function submitSurvey() {
+    if (!Profile.ensure()) return;
+    if (!surveyChoice) { toast('請先選擇理解程度', 'warn'); return; }
+    const comment = $('#surveyComment').value.trim();
+    try {
+      await ApiClient.post('submitSurvey', {
+        courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, name: Profile.data.name, unit: Profile.data.unit,
+        score: surveyChoice, comment
+      });
+      State.mine.survey = { score: surveyChoice, comment, time: nowIso() };
+      State.saveMine();
+      renderSurvey();
+      Sound.play('submit');
+      toast('已送出理解度回報，謝謝你！');
+    } catch (e) { toast('送出失敗：' + e.message, 'error'); }
+  }
+
+  /* ---------- 實作繳交與雙向回饋 ---------- */
+  function mySubmission() {
+    return State.remote.submissions.find(s => s.taskId === COURSE_CONFIG.task.id) || null;
+  }
+  function renderSubmission() {
+    const sub = mySubmission();
+    const box = $('#submissionStatus');
+    const btn = $('#workSubmit');
+    if (!sub) {
+      box.innerHTML = '<p class="text-sm text-slate-500">尚未繳交實作。</p>';
+      btn.textContent = '提交實作';
+      return;
+    }
+    const st = STATUS_LABEL[sub.status] || STATUS_LABEL.pending;
+    const link = safeUrl(sub.link);
+    let html = '<div class="rounded-xl border border-slate-200 p-3 bg-slate-50 pop">' +
+      '<div class="flex flex-wrap items-center gap-2"><span class="text-xs px-2 py-1 rounded-full font-medium ' + st.cls + '">' + st.text + '</span>' +
+      '<span class="text-xs text-slate-500">第 ' + sub.revision + ' 版｜最後更新 ' + fmtTime(sub.updatedAt) + '</span></div>' +
+      (link ? '<p class="text-sm mt-2">作品連結：<a class="text-teal-700 underline break-all" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + esc(link) + '</a></p>' : '') +
+      (sub.content ? '<p class="text-sm mt-1 whitespace-pre-wrap">' + esc(sub.content) + '</p>' : '') +
+      (sub.feedback ? '<div class="mt-2 p-2 rounded-lg bg-white border border-amber-200 text-sm"><b class="text-amber-700">講師回饋：</b>' + esc(sub.feedback) + '</div>' : '<p class="text-xs text-slate-500 mt-2">講師尚未回饋，請稍候。</p>') +
+      '</div>';
+    box.innerHTML = html;
+    btn.textContent = sub.status === 'revise' ? '重新提交修正版' : '重新提交';
+    if (!$('#workLink').value && !$('#workContent').value && document.activeElement !== $('#workContent')) {
+      // 保留欄位空白，讓學員自行輸入修正內容
+    }
+  }
+
+  async function submitWork() {
+    if (!Profile.ensure()) return;
+    const link = $('#workLink').value.trim();
+    const content = $('#workContent').value.trim();
+    if (!link && !content) { toast('請至少填寫作品連結或文字說明', 'warn'); return; }
+    if (link && !safeUrl(link)) { toast('作品連結需以 http:// 或 https:// 開頭', 'warn'); return; }
+    const btn = $('#workSubmit'); btn.disabled = true;
+    try {
+      const sub = await ApiClient.post('submitWork', {
+        courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, name: Profile.data.name, unit: Profile.data.unit,
+        taskId: COURSE_CONFIG.task.id, link, content
+      });
+      State.remote.submissions = State.remote.submissions.filter(s => s.taskId !== COURSE_CONFIG.task.id).concat([sub]);
+      $('#workLink').value = ''; $('#workContent').value = '';
+      renderSubmission();
+      Sound.play('submit');
+      toast(sub.revision > 1 ? '修正版已提交（第 ' + sub.revision + ' 版）' : '實作已提交！');
+    } catch (e) { toast('提交失敗：' + e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  /* ---------- 提問牆 ---------- */
+  function renderQuestions() {
+    const list = (State.remote.questions || []).slice().sort((a, b) => (b.likes - a.likes) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const box = $('#questionList');
+    if (!list.length) { box.innerHTML = '<p class="text-sm text-slate-500">目前還沒有提問，歡迎第一個發問！</p>'; return; }
+    box.innerHTML = list.map(q => '<div class="rounded-xl border border-slate-200 p-3">' +
+      '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs text-slate-500">' + (q.anonymous ? '🕵️ 匿名學員' : '👤 ' + esc(q.name)) + '｜' + fmtTime(q.createdAt) +
+      (q.resolved ? '｜<span class="text-emerald-600">已解決</span>' : '') + '</p>' +
+      '<p class="mt-1 text-sm whitespace-pre-wrap">' + esc(q.text) + '</p></div>' +
+      '<button type="button" data-like="' + esc(q.id) + '" class="shrink-0 text-xs px-2.5 py-1.5 rounded-full border ' + (q.likedByMe ? 'bg-rose-50 border-rose-300 text-rose-600' : 'border-slate-200 hover:border-rose-300') + '">' +
+      (q.likedByMe ? '❤️' : '🤍') + ' ' + q.likes + '</button></div>' +
+      (q.reply ? '<div class="mt-2 p-2 rounded-lg bg-teal-50 text-sm"><b class="text-teal-800">講師回覆：</b>' + esc(q.reply) + '</div>' : '') +
+      '</div>').join('');
+  }
+
+  async function askQuestion() {
+    const text = $('#questionText').value.trim();
+    const anonymous = $('#questionAnon').checked;
+    if (!text) { toast('請輸入提問內容', 'warn'); return; }
+    if (!anonymous && !Profile.ensure()) return;
+    try {
+      await ApiClient.post('askQuestion', {
+        courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, name: Profile.data.name, unit: Profile.data.unit,
+        text, anonymous
+      });
+      $('#questionText').value = '';
+      Sound.play('submit');
+      toast('提問已送出！');
+      await syncState();
+    } catch (e) { toast('提問失敗：' + e.message, 'error'); }
+  }
+
+  async function likeQuestion(qid) {
+    Sound.play('click');
+    try {
+      const q = await ApiClient.post('likeQuestion', { courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId, questionId: qid });
+      State.remote.questions = State.remote.questions.map(x => x.id === q.id ? q : x);
+      renderQuestions();
+    } catch (e) { toast('按讚失敗：' + e.message, 'error'); }
+  }
+
+  /* ===================================================================
+   *  I. 同步、進度條與導覽
+   * =================================================================== */
+  let syncing = false;
+  async function syncState(silent) {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const data = await ApiClient.get('getHandoutState', { courseId: COURSE_CONFIG.courseId, studentId: Profile.data.studentId });
+      const before = JSON.stringify(mySubmission());
+      State.remote = { polls: data.polls || {}, questions: data.questions || [], submissions: data.submissions || [] };
+      renderPolls();
+      renderQuestions();
+      // 避免學員正在輸入時重繪實作區造成干擾：只有狀態改變才重繪
+      if (JSON.stringify(mySubmission()) !== before || !$('#submissionStatus').innerHTML) renderSubmission();
+      const after = mySubmission();
+      if (before !== 'null' && JSON.stringify(after) !== before && after && silent) toast('講師更新了你的實作回饋');
+    } catch (e) {
+      if (!silent) toast('同步失敗：' + e.message, 'error');
+    } finally { syncing = false; }
+  }
+
+  function updateProgress() {
+    const doc = document.documentElement;
+    const max = doc.scrollHeight - window.innerHeight;
+    const pct = max > 0 ? Math.min(100, Math.round(window.scrollY / max * 100)) : 100;
+    $('#readProgress').style.width = pct + '%';
+    // 章節高亮
+    let current = null;
+    $$('section[id], section[data-section]').forEach(s => { if (s.getBoundingClientRect().top <= 160) current = s.id; });
+    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.getAttribute('data-nav') === current));
+  }
+
+  /* ===================================================================
+   *  J. 事件綁定與啟動
+   * =================================================================== */
+  function bindEvents() {
+    $('#soundToggle').addEventListener('click', () => Sound.toggle());
+    $('#identityBtn').addEventListener('click', () => { Sound.play('click'); openIdentity(); });
+    $('#identityCancel').addEventListener('click', closeIdentity);
+    $('#identityModal').addEventListener('click', e => { if (e.target.id === 'identityModal') closeIdentity(); });
+    $('#identitySave').addEventListener('click', () => {
+      const name = $('#inputName').value.trim();
+      if (!name) { toast('請輸入姓名或暱稱', 'warn'); return; }
+      Profile.data.name = name;
+      Profile.data.unit = $('#inputUnit').value.trim();
+      Profile.save(); Profile.render(); closeIdentity();
+      Sound.play('submit'); toast('身分已儲存');
+      syncState(true);
+    });
+
+    document.addEventListener('click', e => {
+      const t = e.target.closest('button, a');
+      if (!t) return;
+      if (t.dataset.poll) vote(t.dataset.poll, t.dataset.opt);
+      else if (t.dataset.check) answerCheck(t.dataset.check, t.dataset.opt);
+      else if (t.dataset.score) { surveyChoice = Number(t.dataset.score); Sound.play('click'); renderSurvey(); }
+      else if (t.dataset.like) likeQuestion(t.dataset.like);
+    });
+    $('#surveySubmit').addEventListener('click', submitSurvey);
+    $('#workSubmit').addEventListener('click', submitWork);
+    $('#questionSubmit').addEventListener('click', askQuestion);
+
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+
+    // 示範模式：另一個分頁（例如講師儀表板）更新資料時即時同步
+    window.addEventListener('storage', e => {
+      if (ApiClient.mode === 'demo' && e.key === DATA_KEY) syncState(true);
+    });
+    // 回到頁面時同步一次
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncState(true); });
+  }
+
+  function init() {
+    Profile.load(); Profile.render();
+    State.loadMine();
+    Sound.render();
+    renderShell();
+    renderPolls(); renderChecks(); renderSurvey(); renderSubmission(); renderQuestions();
+    bindEvents();
+    updateProgress();
+    syncState(false);
+    if (COURSE_CONFIG.syncIntervalMs > 0) setInterval(() => { if (!document.hidden) syncState(true); }, COURSE_CONFIG.syncIntervalMs);
+    if (!Profile.data.name) setTimeout(openIdentity, 600);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>

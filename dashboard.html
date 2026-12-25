@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>講師即時儀表板</title>
+<!-- Tailwind CSS CDN（不需任何建置流程） -->
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* ===== 基礎樣式與動畫 ===== */
+  html { -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; }
+  .fade-in { animation: fadeIn .4s ease both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .bar-fill { transition: width .6s cubic-bezier(.2,.8,.2,1), height .6s cubic-bezier(.2,.8,.2,1); }
+  .toast-in { animation: toastIn .3s ease both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+
+<!-- =====================================================================
+     ★★★ 課程設定區 COURSE_CONFIG ★★★
+     換課時請讓這裡的 courseId、投票、概念檢核題與 handout.html 保持一致。
+     已內建預設 GAS 網址；可在畫面選擇「示範模式」切回本機資料，或改輸入其他 GAS 網址。
+     ===================================================================== -->
+<script>
+const COURSE_CONFIG = {
+  // 課程代碼：必須與 handout.html 的 COURSE_CONFIG.courseId 相同
+  courseId: "ai-classroom-demo-2026",
+
+  // 預設 GAS Web App 網址；已內建正式後端。畫面仍可切回本機示範模式
+  defaultGasUrl: "https://script.google.com/macros/s/AKfycbzxLAXMGbLKPOo3uCByyE2lLtq0_LV9_TRaISwg6hOtFcBxNvfaK0eKz7m1IwEsnu_CPA/exec",
+
+  title: "AI 融入課堂實作研習 — 公版示範課程",
+  subtitle: "講師即時儀表板",
+
+  // 即時投票（需與學員講義一致，用於顯示選項文字）
+  polls: [
+    {
+      id: "poll-1",
+      question: "你目前在課堂中使用生成式 AI 的頻率是？",
+      options: [
+        { id: "a", text: "幾乎每天使用" },
+        { id: "b", text: "每週使用幾次" },
+        { id: "c", text: "偶爾嘗試過" },
+        { id: "d", text: "還沒有使用過" }
+      ]
+    }
+  ],
+
+  // 概念檢核題組（需與學員講義一致，用於盲點排行與常見錯誤選項）
+  checks: [
+    {
+      id: "chk-1",
+      question: "下列哪一個提示詞最符合「角色、任務、對象、格式」四要素？",
+      options: [
+        { id: "a", text: "幫我寫教案" },
+        { id: "b", text: "你是國小自然老師，請為五年級設計一份水溶液酸鹼性的探究學習單，以表格呈現活動步驟與評量重點" },
+        { id: "c", text: "自然課要怎麼上比較好？" },
+        { id: "d", text: "給我一些教學點子" }
+      ],
+      answer: "b"
+    },
+    {
+      id: "chk-2",
+      question: "學生使用生成式 AI 查找資料後，最重要的學習行為是？",
+      options: [
+        { id: "a", text: "直接複製 AI 的回答當作作業" },
+        { id: "b", text: "只要答案看起來合理就不用再確認" },
+        { id: "c", text: "比對其他可靠來源，查證內容是否正確" },
+        { id: "d", text: "請 AI 把答案寫得更長" }
+      ],
+      answer: "c"
+    },
+    {
+      id: "chk-3",
+      question: "形成性評量的主要目的是什麼？",
+      options: [
+        { id: "a", text: "在學習過程中了解學生理解情形，即時調整教學" },
+        { id: "b", text: "在學期結束時給學生一個總成績" },
+        { id: "c", text: "比較不同班級的排名" },
+        { id: "d", text: "減少老師批改作業的時間" }
+      ],
+      answer: "a"
+    }
+  ],
+
+  // 理解度等級標籤
+  levels: [
+    { score: 1, label: "還很模糊", emoji: "😵" },
+    { score: 2, label: "有點吃力", emoji: "😕" },
+    { score: 3, label: "大致理解", emoji: "🙂" },
+    { score: 4, label: "理解良好", emoji: "😊" },
+    { score: 5, label: "完全掌握", emoji: "🤩" }
+  ],
+
+  task: { id: "task-1", title: "實作任務：設計一個 AI 融入課堂的活動" }
+};
+</script>
+
+<!-- =====================================================================
+     頂部工具列
+     ===================================================================== -->
+<header class="sticky top-0 z-40 bg-slate-900 text-white shadow">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center gap-2">
+    <div class="min-w-0 flex-1">
+      <h1 id="courseTitle" class="text-base sm:text-lg font-bold truncate"></h1>
+      <p class="text-xs text-slate-300">講師即時儀表板｜<span id="lastUpdated">尚未更新</span></p>
+    </div>
+    <span id="modeBadge" class="text-xs px-2 py-1 rounded-full font-medium"></span>
+    <button id="soundToggle" type="button" class="w-9 h-9 rounded-full bg-slate-700 hover:bg-slate-600" title="音效開關" aria-label="音效開關">🔔</button>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+  <!-- 連線與控制面板 -->
+  <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-2">
+        <label class="block text-xs font-medium text-slate-500 mb-1">資料來源</label>
+        <select id="modeSelect" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm">
+          <option value="demo">🧪 示範模式</option>
+          <option value="gas">☁️ GAS 連線</option>
+        </select>
+      </div>
+      <div class="md:col-span-4">
+        <label class="block text-xs font-medium text-slate-500 mb-1">GAS Web App 網址</label>
+        <input id="gasUrlInput" type="url" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-xs font-medium text-slate-500 mb-1">講師 PIN 碼</label>
+        <input id="pinInput" type="password" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" placeholder="GAS 模式必填">
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-xs font-medium text-slate-500 mb-1">自動更新</label>
+        <select id="pollSelect" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm">
+          <option value="0">關閉</option>
+          <option value="15000">每 15 秒</option>
+          <option value="30000" selected>每 30 秒</option>
+        </select>
+      </div>
+      <div class="md:col-span-2 flex gap-2">
+        <button id="applyBtn" type="button" class="flex-1 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">套用</button>
+        <button id="refreshBtn" type="button" class="flex-1 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm"><span id="refreshIcon">↻</span> 重新整理</button>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-3">
+      <button id="exportBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm">⬇️ 匯出 CSV 報表</button>
+      <button id="resetDemoBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-sm">♻️ 一鍵重置示範資料</button>
+      <span id="connHint" class="text-xs text-slate-500 self-center"></span>
+    </div>
+    <p id="errorBox" class="hidden mt-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+  </section>
+
+  <!-- KPI 總覽 -->
+  <section class="grid grid-cols-2 md:grid-cols-5 gap-3" id="kpiGrid"></section>
+
+  <!-- 視覺化與診斷區 -->
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+      <h2 class="font-bold text-teal-800 mb-3">📊 即時投票分布</h2>
+      <div id="pollChart" class="space-y-4"></div>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+      <h2 class="font-bold text-teal-800 mb-3">🚦 理解度分布</h2>
+      <div id="understandChart" class="flex items-end justify-around gap-2 h-44 border-b border-slate-200 pb-1"></div>
+      <div id="understandLabels" class="flex justify-around gap-2 mt-1"></div>
+      <div id="commentList" class="mt-3 space-y-1 max-h-40 overflow-y-auto"></div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+    <h2 class="font-bold text-teal-800 mb-3">🎯 概念盲點排行（答對率由低到高）</h2>
+    <div id="blindSpots" class="space-y-3"></div>
+  </section>
+
+  <!-- 生成式 AI 教學診斷 -->
+  <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <h2 class="font-bold text-teal-800">🤖 生成式 AI 教學診斷（選配）</h2>
+      <button id="aiBtn" type="button" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm">產生 AI 課堂診斷與教學建議</button>
+    </div>
+    <p class="text-xs text-slate-500 mb-2">示範模式會依目前統計產生智慧摘要範例；GAS 模式由後端呼叫 Gemini，API 金鑰只保存在 Apps Script，不會出現在前端。</p>
+    <div id="aiResult" class="text-sm leading-relaxed bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 min-h-[60px] text-slate-600">尚未產生診斷。</div>
+  </section>
+
+  <!-- 實作繳交與雙向回饋 -->
+  <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="font-bold text-teal-800">🛠️ 實作繳交與雙向回饋</h2>
+      <select id="subFilter" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+        <option value="all">全部</option>
+        <option value="pending">待檢閱</option>
+        <option value="revise">建議修正</option>
+        <option value="passed">已通過</option>
+      </select>
+    </div>
+    <div id="submissionList" class="space-y-3"></div>
+  </section>
+
+  <!-- 提問牆管理 -->
+  <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="font-bold text-teal-800">💬 提問牆管理</h2>
+      <div class="flex gap-1 text-sm">
+        <button type="button" data-qfilter="pending" class="qfilter px-3 py-1.5 rounded-lg bg-teal-700 text-white">未回覆</button>
+        <button type="button" data-qfilter="all" class="qfilter px-3 py-1.5 rounded-lg bg-slate-100">全部提問</button>
+      </div>
+    </div>
+    <div id="questionList" class="space-y-3"></div>
+  </section>
+</main>
+
+<footer class="text-center text-sm text-slate-500 py-8">原創：萬城多學</footer>
+
+<div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 items-center pointer-events-none w-[92%] max-w-sm"></div>
+
+<!-- =====================================================================
+     程式邏輯（原生 JavaScript）
+     ===================================================================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* ===================================================================
+   *  A. 安全儲存層（與 handout.html 相同）：localStorage 失敗時使用記憶體備援
+   * =================================================================== */
+  const SafeStorage = (function () {
+    const memory = {};
+    let available = false;
+    try {
+      const k = '__wancheng_test__';
+      window.localStorage.setItem(k, '1');
+      window.localStorage.removeItem(k);
+      available = true;
+    } catch (e) { available = false; }
+    return {
+      get(key) {
+        if (available) { try { const v = window.localStorage.getItem(key); if (v !== null) return v; } catch (e) {} }
+        return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
+      },
+      set(key, value) {
+        memory[key] = String(value);
+        if (available) { try { window.localStorage.setItem(key, String(value)); } catch (e) {} }
+      }
+    };
+  })();
+
+  const PREFIX = 'wancheng_handout_demo_v1';
+  const DATA_KEY = PREFIX + ':' + COURSE_CONFIG.courseId;   // 與學員講義共用的示範資料
+  const SOUND_KEY = PREFIX + ':sound';
+  const SETTINGS_KEY = PREFIX + ':dashboard_settings';
+
+  /* ===================================================================
+   *  B. 工具函式
+   * =================================================================== */
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeUrl(u) { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : ''; }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function nowIso() { return new Date().toISOString(); }
+  function toast(msg, type) {
+    const el = document.createElement('div');
+    const color = type === 'error' ? 'bg-rose-600' : type === 'warn' ? 'bg-amber-500' : 'bg-slate-800';
+    el.className = 'toast-in pointer-events-auto text-white text-sm px-4 py-2 rounded-xl shadow-lg ' + color;
+    el.textContent = msg;
+    $('#toastBox').appendChild(el);
+    setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, 2600);
+  }
+  const STATUS_LABEL = {
+    pending: { text: '待檢閱', cls: 'bg-amber-100 text-amber-800' },
+    revise: { text: '建議修正', cls: 'bg-rose-100 text-rose-700' },
+    passed: { text: '已通過', cls: 'bg-emerald-100 text-emerald-700' }
+  };
+
+  /* ===================================================================
+   *  C. 音效（Web Audio API）
+   * =================================================================== */
+  const Sound = {
+    enabled: SafeStorage.get(SOUND_KEY) !== 'off',
+    ctx: null,
+    play(kind) {
+      if (!this.enabled) return;
+      try {
+        if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const notes = kind === 'submit' ? [659, 880, 1319] : [880];
+        notes.forEach((f, i) => {
+          const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+          const t = this.ctx.currentTime + i * 0.08;
+          osc.type = kind === 'submit' ? 'sine' : 'triangle';
+          osc.frequency.value = f;
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(t); osc.stop(t + 0.18);
+        });
+      } catch (e) {}
+    },
+    render() { $('#soundToggle').textContent = this.enabled ? '🔔' : '🔕'; }
+  };
+
+  /* ===================================================================
+   *  D. 本機示範資料（與 handout.html 完全相同的資料結構與範例資料）
+   * =================================================================== */
+  function seedDemoData() {
+    const t = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
+    const people = [
+      ['demo_01', '林老師', '第一組'], ['demo_02', '陳老師', '第一組'], ['demo_03', '黃老師', '第二組'],
+      ['demo_04', '張老師', '第二組'], ['demo_05', '李老師', '第三組'], ['demo_06', '吳老師', '第三組'],
+      ['demo_07', '蔡老師', '第四組'], ['demo_08', '劉老師', '第四組']
+    ];
+    const pollAns = ['b', 'c', 'b', 'd', 'a', 'c', 'b', 'c'];
+    const pollOpt = COURSE_CONFIG.polls[0].options;
+    const polls = people.map((p, i) => ({
+      studentId: p[0], name: p[1], unit: p[2], pollId: 'poll-1', optionId: pollAns[i],
+      optionText: (pollOpt.find(o => o.id === pollAns[i]) || {}).text || '', ts: t(50 - i)
+    }));
+    const checkAns = [
+      ['b', 'c', 'a'], ['b', 'a', 'a'], ['a', 'b', 'a'], ['b', 'a', 'a'],
+      ['b', 'c', 'b'], ['c', 'a', 'a'], ['b', 'c', 'a'], ['b', 'b', 'c']
+    ];
+    const checks = [];
+    people.forEach((p, i) => {
+      COURSE_CONFIG.checks.forEach((q, qi) => {
+        if (i === 7 && qi === 2) return;
+        const opt = checkAns[i][qi];
+        checks.push({ studentId: p[0], name: p[1], unit: p[2], questionId: q.id, optionId: opt,
+          correct: opt === q.answer, questionText: q.question, ts: t(40 - i) });
+      });
+    });
+    const scores = [4, 3, 2, 3, 5, 2, 4, 3];
+    const comments = ['提示詞四要素很實用', '想知道學生使用 AI 時如何避免抄襲', '', '希望有更多國小低年級的例子',
+      '儀表板可以馬上看到大家的狀況，很棒', '形成性評量和總結性評量的差別還不太確定', '期待下午的實作', ''];
+    const surveys = people.map((p, i) => ({ studentId: p[0], name: p[1], unit: p[2], score: scores[i], comment: comments[i], ts: t(30 - i) }));
+    const mkSub = (p, link, content, rev, status, feedback, hist) => ({
+      studentId: p[0], name: p[1], unit: p[2], taskId: COURSE_CONFIG.task.id, link, content,
+      revision: rev, status, feedback, createdAt: t(25), updatedAt: t(10), history: hist
+    });
+    const submissions = [
+      mkSub(people[0], 'https://example.com/works/lin', '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', 1, 'passed', '設計很棒！可以再加入學生互評的環節。',
+        [{ revision: 1, link: 'https://example.com/works/lin', content: '六年級數學：用 AI 產生分數除法的生活情境題，學生判斷 AI 題目是否合理。', time: t(25) }]),
+      mkSub(people[2], '', '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', 1, 'revise', '請補充提示詞草稿，並說明如何確認學生理解改寫的重點。',
+        [{ revision: 1, link: '', content: '國語課請 AI 幫忙改寫課文段落，學生比較兩個版本的差異。', time: t(22) }]),
+      mkSub(people[4], 'https://example.com/works/li', '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', 2, 'pending', '第一版缺少查證步驟，請補上。',
+        [{ revision: 1, link: '', content: '社會課：AI 扮演歷史人物，學生提問。', time: t(24) },
+         { revision: 2, link: 'https://example.com/works/li', content: '社會課：AI 扮演歷史人物，學生提問並查證回答。提示詞：你是鄭成功……', time: t(8) }]),
+      mkSub(people[5], '', '自然課：請 AI 協助整理實驗紀錄的表格格式。', 1, 'pending', '',
+        [{ revision: 1, link: '', content: '自然課：請 AI 協助整理實驗紀錄的表格格式。', time: t(15) }])
+    ];
+    const questions = [
+      { id: 'q_demo1', studentId: 'demo_02', name: '陳老師', anonymous: false, text: '如果學校網路不穩，AI 工具可以離線備課嗎？', likes: 3, likers: ['demo_03', 'demo_04', 'demo_06'], reply: '可以先在網路穩定時產生內容並下載保存，課堂上再使用離線版本。', resolved: true, createdAt: t(35), updatedAt: t(20) },
+      { id: 'q_demo2', studentId: 'demo_04', name: '匿名學員', anonymous: true, text: '學生年紀小，可以直接讓他們操作生成式 AI 嗎？', likes: 5, likers: ['demo_01', 'demo_02', 'demo_05', 'demo_07', 'demo_08'], reply: '', resolved: false, createdAt: t(28), updatedAt: t(28) },
+      { id: 'q_demo3', studentId: 'demo_06', name: '吳老師', anonymous: false, text: '提示詞中的「角色」一定要寫嗎？', likes: 2, likers: ['demo_01', 'demo_08'], reply: '', resolved: false, createdAt: t(18), updatedAt: t(18) }
+    ];
+    return { version: 1, courseId: COURSE_CONFIG.courseId, polls, checks, surveys, submissions, questions };
+  }
+
+  const DemoStore = {
+    read() {
+      let data = null;
+      try { data = JSON.parse(SafeStorage.get(DATA_KEY) || 'null'); } catch (e) { data = null; }
+      if (!data || !Array.isArray(data.polls)) { data = seedDemoData(); this.write(data); }
+      ['polls', 'checks', 'surveys', 'submissions', 'questions'].forEach(k => { if (!Array.isArray(data[k])) data[k] = []; });
+      return data;
+    },
+    write(data) { SafeStorage.set(DATA_KEY, JSON.stringify(data)); },
+    reset() { this.write(seedDemoData()); }
+  };
+
+  /** 示範模式：在瀏覽器端計算與 GAS getDashboard 相同格式的彙整結果 */
+  function demoDashboard() {
+    const db = DemoStore.read();
+    const people = {};
+    [db.polls, db.checks, db.surveys, db.submissions, db.questions].forEach(list => list.forEach(r => { if (r.studentId) people[r.studentId] = true; }));
+    const polls = {};
+    db.polls.forEach(r => {
+      polls[r.pollId] = polls[r.pollId] || { total: 0, counts: {} };
+      polls[r.pollId].total++;
+      polls[r.pollId].counts[r.optionId] = (polls[r.pollId].counts[r.optionId] || 0) + 1;
+    });
+    const checks = {};
+    let correctTotal = 0;
+    db.checks.forEach(r => {
+      checks[r.questionId] = checks[r.questionId] || { total: 0, correct: 0, wrongOptions: {}, text: r.questionText || '' };
+      checks[r.questionId].total++;
+      if (r.correct) { checks[r.questionId].correct++; correctTotal++; }
+      else checks[r.questionId].wrongOptions[r.optionId] = (checks[r.questionId].wrongOptions[r.optionId] || 0) + 1;
+    });
+    const dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let sum = 0;
+    db.surveys.forEach(r => { if (dist[r.score] !== undefined) dist[r.score]++; sum += Number(r.score) || 0; });
+    return {
+      kpi: {
+        participants: Object.keys(people).length,
+        avgUnderstanding: db.surveys.length ? Math.round(sum / db.surveys.length * 100) / 100 : null,
+        surveyCount: db.surveys.length,
+        avgCheckAccuracy: db.checks.length ? Math.round(correctTotal / db.checks.length * 1000) / 10 : null,
+        checkAnswers: db.checks.length,
+        submissions: db.submissions.length,
+        pendingSubmissions: db.submissions.filter(s => s.status === 'pending').length,
+        pendingQuestions: db.questions.filter(q => !q.reply && !q.resolved).length
+      },
+      polls, checks,
+      understanding: { distribution: dist, responses: db.surveys.map(r => ({ name: r.name, unit: r.unit, score: r.score, comment: r.comment, time: r.ts })) },
+      submissions: db.submissions.slice(),
+      questions: db.questions.map(q => ({ id: q.id, name: q.name, anonymous: !!q.anonymous, text: q.text, likes: q.likes || 0, reply: q.reply || '', resolved: !!q.resolved, createdAt: q.createdAt, updatedAt: q.updatedAt })),
+      raw: db,
+      generatedAt: nowIso(), fromCache: false
+    };
+  }
+
+  /* ===================================================================
+   *  E. 雙模式資料層 ApiClient
+   * =================================================================== */
+  const Settings = {
+    mode: 'demo', gasUrl: '', pin: '', pollMs: 30000,
+    load() {
+      let s = {};
+      try { s = JSON.parse(SafeStorage.get(SETTINGS_KEY) || '{}'); } catch (e) {}
+      const cfgUrl = String(COURSE_CONFIG.defaultGasUrl || '').trim();
+      this.gasUrl = s.gasUrl !== undefined ? s.gasUrl : cfgUrl;
+      this.mode = s.mode || (cfgUrl ? 'gas' : 'demo');
+      this.pin = s.pin || '';
+      this.pollMs = s.pollMs !== undefined ? Number(s.pollMs) : 30000;
+    },
+    save() { SafeStorage.set(SETTINGS_KEY, JSON.stringify({ mode: this.mode, gasUrl: this.gasUrl, pin: this.pin, pollMs: this.pollMs })); }
+  };
+
+  const ApiClient = {
+    async call(action, payload) {
+      if (Settings.mode === 'demo') return DemoApi.handle(action, payload || {});
+      if (!Settings.gasUrl) throw new Error('請先輸入 GAS Web App 網址。');
+      if (!Settings.pin) throw new Error('請輸入講師 PIN 碼。');
+      const body = Object.assign({ action, courseId: COURSE_CONFIG.courseId, instructorPin: Settings.pin }, payload || {});
+      const res = await fetch(Settings.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body),
+        redirect: 'follow'
+      });
+      const json = await res.json();
+      if (!json || json.ok !== true) throw new Error((json && json.error) || '伺服器回應格式不正確');
+      return json.data;
+    }
+  };
+
+  const DemoApi = {
+    handle(action, p) {
+      return new Promise((resolve, reject) => setTimeout(() => { try { resolve(this.run(action, p)); } catch (e) { reject(e); } }, 100));
+    },
+    run(action, p) {
+      const db = DemoStore.read();
+      switch (action) {
+        case 'getDashboard': return demoDashboard();
+        case 'reviewSubmission': {
+          const s = db.submissions.find(x => x.studentId === p.studentId && x.taskId === (p.taskId || 'task-1'));
+          if (!s) throw new Error('找不到這筆實作繳交。');
+          s.status = p.status; s.feedback = p.feedback || ''; s.updatedAt = nowIso();
+          DemoStore.write(db);
+          return s;
+        }
+        case 'replyQuestion': {
+          const q = db.questions.find(x => x.id === p.questionId);
+          if (!q) throw new Error('找不到這則提問。');
+          q.reply = p.reply || ''; if (p.resolved !== undefined) q.resolved = !!p.resolved;
+          q.updatedAt = nowIso();
+          DemoStore.write(db);
+          return q;
+        }
+        case 'resolveQuestion': {
+          const q = db.questions.find(x => x.id === p.questionId);
+          if (!q) throw new Error('找不到這則提問。');
+          q.resolved = !!p.resolved; q.updatedAt = nowIso();
+          DemoStore.write(db);
+          return q;
+        }
+        default: throw new Error('未知的動作：' + action);
+      }
+    }
+  };
+
+  /* ===================================================================
+   *  F. 畫面狀態
+   * =================================================================== */
+  const View = { data: null, subFilter: 'all', qFilter: 'pending', drafts: {} };
+  let timer = null;
+  let loading = false;
+
+  function showError(msg) {
+    const box = $('#errorBox');
+    if (!msg) { box.classList.add('hidden'); return; }
+    box.textContent = '⚠️ ' + msg;
+    box.classList.remove('hidden');
+  }
+
+  async function loadDashboard(silent) {
+    if (loading) return;
+    loading = true;
+    $('#refreshIcon').classList.add('spin');
+    try {
+      // 保留講師正在輸入的回饋與回覆草稿，避免自動更新時被清掉
+      $$('[data-draft]').forEach(el => { View.drafts[el.dataset.draft] = el.value; });
+      View.data = await ApiClient.call('getDashboard', {});
+      showError('');
+      renderAll();
+      const d = new Date();
+      $('#lastUpdated').textContent = '最後更新 ' + d.toLocaleTimeString('zh-TW') + (View.data.fromCache ? '（快取）' : '');
+      if (!silent) { Sound.play('click'); }
+    } catch (e) {
+      showError(e.message);
+      if (!silent) toast('讀取失敗：' + e.message, 'error');
+    } finally {
+      loading = false;
+      $('#refreshIcon').classList.remove('spin');
+    }
+  }
+
+  function setupTimer() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    if (Settings.pollMs > 0) timer = setInterval(() => { if (!document.hidden) loadDashboard(true); }, Settings.pollMs);
+  }
+
+  function renderMode() {
+    const badge = $('#modeBadge');
+    if (Settings.mode === 'demo') { badge.textContent = '🧪 示範模式'; badge.className = 'text-xs px-2 py-1 rounded-full font-medium bg-amber-300 text-amber-900'; }
+    else { badge.textContent = '☁️ GAS 連線'; badge.className = 'text-xs px-2 py-1 rounded-full font-medium bg-emerald-300 text-emerald-900'; }
+    $('#connHint').textContent = Settings.mode === 'demo'
+      ? '示範模式：與同一瀏覽器開啟的 handout.html 即時互通。'
+      : 'GAS 模式：資料來自 Google Sheets，講師操作需正確 PIN 碼。';
+    $('#resetDemoBtn').classList.toggle('hidden', Settings.mode !== 'demo');
+  }
+
+  /* ===================================================================
+   *  G. 渲染各區塊
+   * =================================================================== */
+  function renderAll() {
+    renderKpi(); renderPolls(); renderUnderstanding(); renderBlindSpots(); renderSubmissions(); renderQuestions();
+  }
+
+  function renderKpi() {
+    const k = View.data.kpi || {};
+    const cards = [
+      ['👥 參與人數', k.participants ?? 0, '人', 'text-teal-700'],
+      ['🚦 平均理解度', k.avgUnderstanding === null || k.avgUnderstanding === undefined ? '—' : k.avgUnderstanding, '/ 5（' + (k.surveyCount || 0) + ' 人回報）', 'text-sky-700'],
+      ['✅ 檢核平均答對率', k.avgCheckAccuracy === null || k.avgCheckAccuracy === undefined ? '—' : k.avgCheckAccuracy + '%', (k.checkAnswers || 0) + ' 筆作答', 'text-emerald-700'],
+      ['🛠️ 實作繳交數', k.submissions ?? 0, '待檢閱 ' + (k.pendingSubmissions || 0) + ' 件', 'text-amber-700'],
+      ['💬 待回覆提問', k.pendingQuestions ?? 0, '則', 'text-rose-700']
+    ];
+    $('#kpiGrid').innerHTML = cards.map(c => '<div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 fade-in">' +
+      '<p class="text-xs text-slate-500">' + c[0] + '</p><p class="text-2xl sm:text-3xl font-bold mt-1 ' + c[3] + '">' + esc(c[1]) + '</p>' +
+      '<p class="text-[11px] text-slate-400 mt-0.5">' + esc(c[2]) + '</p></div>').join('');
+  }
+
+  function renderPolls() {
+    const stats = View.data.polls || {};
+    $('#pollChart').innerHTML = COURSE_CONFIG.polls.map(p => {
+      const st = stats[p.id] || { total: 0, counts: {} };
+      const rows = p.options.map(o => {
+        const c = st.counts[o.id] || 0;
+        const pct = st.total ? Math.round(c / st.total * 100) : 0;
+        return '<div><div class="flex justify-between text-sm mb-1"><span>' + esc(o.text) + '</span><span class="font-semibold text-teal-800">' + pct + '%（' + c + '）</span></div>' +
+          '<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-teal-500 to-teal-300 bar-fill" style="width:' + pct + '%"></div></div></div>';
+      }).join('');
+      return '<div><p class="text-sm font-medium mb-2">' + esc(p.question) + '<span class="text-xs text-slate-400 ml-2">共 ' + st.total + ' 票</span></p><div class="space-y-2">' + rows + '</div></div>';
+    }).join('');
+  }
+
+  function renderUnderstanding() {
+    const u = View.data.understanding || { distribution: {}, responses: [] };
+    const dist = u.distribution || {};
+    const max = Math.max(1, ...COURSE_CONFIG.levels.map(l => Number(dist[l.score] || 0)));
+    const colors = ['bg-rose-400', 'bg-orange-400', 'bg-amber-400', 'bg-lime-500', 'bg-emerald-500'];
+    $('#understandChart').innerHTML = COURSE_CONFIG.levels.map((l, i) => {
+      const c = Number(dist[l.score] || 0);
+      const h = Math.round(c / max * 100);
+      return '<div class="flex-1 flex flex-col items-center justify-end h-full"><span class="text-xs font-semibold mb-1">' + c + '</span>' +
+        '<div class="w-full max-w-[48px] rounded-t-lg bar-fill ' + colors[i] + '" style="height:' + Math.max(h, c ? 6 : 2) + '%"></div></div>';
+    }).join('');
+    $('#understandLabels').innerHTML = COURSE_CONFIG.levels.map(l => '<div class="flex-1 text-center text-[11px] text-slate-500">' + l.emoji + '<br>' + l.score + ' 分<br>' + esc(l.label) + '</div>').join('');
+    const comments = (u.responses || []).filter(r => r.comment);
+    $('#commentList').innerHTML = comments.length
+      ? '<p class="text-xs font-semibold text-slate-500">學員文字回饋</p>' + comments.map(r => '<p class="text-sm bg-slate-50 rounded-lg px-2 py-1"><b>' + esc(r.name || '學員') + '</b>（' + r.score + ' 分）：' + esc(r.comment) + '</p>').join('')
+      : '<p class="text-xs text-slate-400">目前沒有文字回饋。</p>';
+  }
+
+  function renderBlindSpots() {
+    const stats = View.data.checks || {};
+    const rows = COURSE_CONFIG.checks.map((q, i) => {
+      const st = stats[q.id] || { total: 0, correct: 0, wrongOptions: {} };
+      const acc = st.total ? Math.round(st.correct / st.total * 100) : null;
+      let common = null, commonCount = 0;
+      Object.keys(st.wrongOptions || {}).forEach(oid => { if (st.wrongOptions[oid] > commonCount) { common = oid; commonCount = st.wrongOptions[oid]; } });
+      const commonOpt = common ? q.options.find(o => o.id === common) : null;
+      return { q, i, st, acc, common, commonOpt, commonCount };
+    }).sort((a, b) => (a.acc === null ? 101 : a.acc) - (b.acc === null ? 101 : b.acc));
+
+    $('#blindSpots').innerHTML = rows.map((r, rank) => {
+      const isBlind = r.acc !== null && r.acc < 70;
+      const color = r.acc === null ? 'bg-slate-300' : r.acc < 50 ? 'bg-rose-500' : r.acc < 70 ? 'bg-amber-400' : 'bg-emerald-500';
+      return '<div class="rounded-xl border p-3 ' + (isBlind && rank === 0 ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200') + '">' +
+        '<div class="flex flex-wrap items-center gap-2"><span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-white">第 ' + (rank + 1) + ' 名</span>' +
+        (isBlind && rank === 0 ? '<span class="text-xs px-2 py-0.5 rounded-full bg-rose-600 text-white">⚠️ 最需加強</span>' : '') +
+        '<span class="text-sm font-medium">第 ' + (r.i + 1) + ' 題：' + esc(r.q.question) + '</span></div>' +
+        '<div class="flex items-center gap-2 mt-2"><div class="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bar-fill ' + color + '" style="width:' + (r.acc || 0) + '%"></div></div>' +
+        '<span class="text-sm font-bold w-24 text-right">' + (r.acc === null ? '尚無作答' : '答對率 ' + r.acc + '%') + '</span></div>' +
+        '<p class="text-xs text-slate-500 mt-1">作答 ' + r.st.total + ' 人｜正確答案：' + r.q.answer.toUpperCase() +
+        (r.commonOpt ? '｜常見錯誤選項：<b class="text-rose-600">' + r.common.toUpperCase() + '. ' + esc(r.commonOpt.text) + '</b>（' + r.commonCount + ' 人）' : '｜沒有錯誤作答') + '</p></div>';
+    }).join('');
+  }
+
+  function draftValue(key, fallback) { return View.drafts[key] !== undefined ? View.drafts[key] : (fallback || ''); }
+
+  function renderSubmissions() {
+    const list = (View.data.submissions || []).filter(s => View.subFilter === 'all' || s.status === View.subFilter)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const box = $('#submissionList');
+    if (!list.length) { box.innerHTML = '<p class="text-sm text-slate-500">目前沒有符合條件的實作繳交。</p>'; return; }
+    box.innerHTML = list.map(s => {
+      const st = STATUS_LABEL[s.status] || STATUS_LABEL.pending;
+      const key = 'sub:' + s.studentId + ':' + s.taskId;
+      const link = safeUrl(s.link);
+      const hist = (s.history || []).slice().reverse();
+      return '<div class="rounded-xl border border-slate-200 p-3">' +
+        '<div class="flex flex-wrap items-center gap-2"><b>' + esc(s.name || '學員') + '</b><span class="text-xs text-slate-500">' + esc(s.unit || '') + '</span>' +
+        '<span class="text-xs px-2 py-0.5 rounded-full font-medium ' + st.cls + '">' + st.text + '</span>' +
+        '<span class="text-xs text-slate-500">第 ' + s.revision + ' 版｜更新 ' + fmtTime(s.updatedAt) + '</span></div>' +
+        (link ? '<p class="text-sm mt-1">🔗 <a class="text-teal-700 underline break-all" target="_blank" rel="noopener noreferrer" href="' + esc(link) + '">' + esc(link) + '</a></p>' : '') +
+        (s.content ? '<p class="text-sm mt-1 whitespace-pre-wrap">' + esc(s.content) + '</p>' : '') +
+        (hist.length > 1 ? '<details class="mt-1 text-xs text-slate-500"><summary class="cursor-pointer">查看修訂歷程（' + hist.length + ' 版）</summary>' +
+          hist.map(h => '<p class="mt-1 pl-2 border-l-2 border-slate-200">第 ' + h.revision + ' 版（' + fmtTime(h.time) + '）：' + esc(h.content || '') + (safeUrl(h.link) ? ' 🔗 ' + esc(h.link) : '') + '</p>').join('') + '</details>' : '') +
+        '<textarea data-draft="' + esc(key) + '" rows="2" maxlength="1000" class="mt-2 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm" placeholder="輸入給這位學員的回饋">' + esc(draftValue(key, s.feedback)) + '</textarea>' +
+        '<div class="flex justify-end gap-2 mt-2">' +
+        '<button type="button" data-review="revise" data-sid="' + esc(s.studentId) + '" data-task="' + esc(s.taskId) + '" data-key="' + esc(key) + '" class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-sm">建議修正</button>' +
+        '<button type="button" data-review="passed" data-sid="' + esc(s.studentId) + '" data-task="' + esc(s.taskId) + '" data-key="' + esc(key) + '" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm">通過</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function renderQuestions() {
+    const all = View.data.questions || [];
+    const list = all.filter(q => View.qFilter === 'all' || (!q.reply && !q.resolved))
+      .sort((a, b) => (b.likes - a.likes) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    $$('.qfilter').forEach(b => {
+      const on = b.dataset.qfilter === View.qFilter;
+      b.className = 'qfilter px-3 py-1.5 rounded-lg ' + (on ? 'bg-teal-700 text-white' : 'bg-slate-100');
+    });
+    const box = $('#questionList');
+    if (!list.length) { box.innerHTML = '<p class="text-sm text-slate-500">' + (View.qFilter === 'pending' ? '目前沒有未回覆的提問 🎉' : '目前沒有提問。') + '</p>'; return; }
+    box.innerHTML = list.map(q => {
+      const key = 'q:' + q.id;
+      return '<div class="rounded-xl border border-slate-200 p-3">' +
+        '<div class="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>' + (q.anonymous ? '🕵️ 匿名學員' : '👤 ' + esc(q.name)) + '</span><span>' + fmtTime(q.createdAt) + '</span>' +
+        '<span>❤️ ' + q.likes + '</span>' + (q.resolved ? '<span class="text-emerald-600 font-medium">已解決</span>' : '') + (!q.reply && !q.resolved ? '<span class="text-rose-600 font-medium">待回覆</span>' : '') + '</div>' +
+        '<p class="text-sm mt-1 whitespace-pre-wrap">' + esc(q.text) + '</p>' +
+        '<textarea data-draft="' + esc(key) + '" rows="2" maxlength="1000" class="mt-2 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm" placeholder="輸入講師回覆">' + esc(draftValue(key, q.reply)) + '</textarea>' +
+        '<div class="flex justify-end gap-2 mt-2">' +
+        '<button type="button" data-resolve="' + esc(q.id) + '" data-to="' + (q.resolved ? 'false' : 'true') + '" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm">' + (q.resolved ? '取消已解決' : '標記已解決') + '</button>' +
+        '<button type="button" data-reply="' + esc(q.id) + '" data-key="' + esc(key) + '" class="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm">送出回覆</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  /* ===================================================================
+   *  H. 講師操作
+   * =================================================================== */
+  async function review(btn) {
+    const ta = $$('[data-draft]').find(el => el.dataset.draft === btn.dataset.key);
+    const feedback = ta ? ta.value.trim() : '';
+    btn.disabled = true;
+    try {
+      await ApiClient.call('reviewSubmission', { studentId: btn.dataset.sid, taskId: btn.dataset.task, status: btn.dataset.review, feedback });
+      delete View.drafts[btn.dataset.key];
+      Sound.play('submit');
+      toast(btn.dataset.review === 'passed' ? '已標記為通過，學員端會看到回饋' : '已送出修正建議');
+      await loadDashboard(true);
+    } catch (e) { toast('操作失敗：' + e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  async function reply(btn) {
+    const ta = $$('[data-draft]').find(el => el.dataset.draft === btn.dataset.key);
+    const text = ta ? ta.value.trim() : '';
+    if (!text) { toast('請先輸入回覆內容', 'warn'); return; }
+    try {
+      await ApiClient.call('replyQuestion', { questionId: btn.dataset.reply, reply: text });
+      delete View.drafts[btn.dataset.key];
+      Sound.play('submit');
+      toast('回覆已送出');
+      await loadDashboard(true);
+    } catch (e) { toast('回覆失敗：' + e.message, 'error'); }
+  }
+
+  async function resolve(btn) {
+    try {
+      await ApiClient.call('resolveQuestion', { questionId: btn.dataset.resolve, resolved: btn.dataset.to === 'true' });
+      Sound.play('click');
+      toast(btn.dataset.to === 'true' ? '已標記為已解決' : '已取消已解決');
+      await loadDashboard(true);
+    } catch (e) { toast('操作失敗：' + e.message, 'error'); }
+  }
+
+  /* ===================================================================
+   *  I. 生成式 AI 教學診斷
+   * =================================================================== */
+  function mdToHtml(md) {
+    // 簡易 Markdown 轉換：標題、粗體、條列
+    const lines = esc(md).split(/\r?\n/);
+    let html = '', inList = false;
+    lines.forEach(line => {
+      const t = line.trim();
+      const li = t.match(/^([-*•]|\d+[.、])\s+(.*)$/);
+      if (li) { if (!inList) { html += '<ul class="list-disc pl-5 space-y-1 my-1">'; inList = true; } html += '<li>' + bold(li[2]) + '</li>'; return; }
+      if (inList) { html += '</ul>'; inList = false; }
+      if (!t) return;
+      const h = t.match(/^#{1,4}\s+(.*)$/);
+      if (h) html += '<p class="font-bold text-indigo-800 mt-2">' + bold(h[1]) + '</p>';
+      else html += '<p class="my-1">' + bold(t) + '</p>';
+    });
+    if (inList) html += '</ul>';
+    return html;
+    function bold(s) { return s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  }
+
+  function demoAiSummary() {
+    const d = View.data;
+    const k = d.kpi;
+    const spots = COURSE_CONFIG.checks.map((q, i) => {
+      const st = d.checks[q.id] || { total: 0, correct: 0, wrongOptions: {} };
+      let common = null, cnt = 0;
+      Object.keys(st.wrongOptions).forEach(o => { if (st.wrongOptions[o] > cnt) { common = o; cnt = st.wrongOptions[o]; } });
+      const co = common ? q.options.find(o => o.id === common) : null;
+      return { i: i + 1, q: q.question, acc: st.total ? Math.round(st.correct / st.total * 100) : null, common: co ? co.id.toUpperCase() + '. ' + co.text : '', cnt };
+    }).filter(x => x.acc !== null).sort((a, b) => a.acc - b.acc);
+    const low = (d.understanding.responses || []).filter(r => r.score <= 2);
+    const weak = spots[0];
+    const lines = [];
+    lines.push('### 1. 作答摘要');
+    lines.push('- 目前共有 **' + k.participants + '** 位學員參與互動，理解度回報 ' + k.surveyCount + ' 人，平均 **' + (k.avgUnderstanding ?? '—') + ' / 5**。');
+    lines.push('- 概念檢核平均答對率為 **' + (k.avgCheckAccuracy ?? '—') + '%**；實作已繳交 ' + k.submissions + ' 件，其中 ' + k.pendingSubmissions + ' 件待檢閱。');
+    lines.push('- 提問牆尚有 **' + k.pendingQuestions + '** 則提問待回覆。');
+    lines.push('### 2. 學習困難診斷');
+    if (weak) lines.push('- 最需要加強的是 **第 ' + weak.i + ' 題**「' + weak.q + '」，答對率 ' + weak.acc + '%' + (weak.common ? '，最常見的錯誤選項是「' + weak.common + '」（' + weak.cnt + ' 人）。' : '。'));
+    spots.slice(1).forEach(s => lines.push('- 第 ' + s.i + ' 題答對率 ' + s.acc + '%' + (s.acc < 70 ? '，仍有部分學員混淆。' : '，多數學員已掌握。')));
+    if (low.length) lines.push('- 有 **' + low.length + '** 位學員自評理解度在 2 分以下' + (low.some(r => r.comment) ? '，他們提到：「' + low.filter(r => r.comment).map(r => r.comment).join('」、「') + '」。' : '。'));
+    else lines.push('- 沒有學員自評理解度在 2 分以下，整體理解狀況穩定。');
+    lines.push('### 3. 教學策略建議');
+    if (weak) lines.push('- 針對第 ' + weak.i + ' 題，用 3 分鐘重新說明關鍵概念，並請答對的學員用自己的話舉例。');
+    lines.push('- 將理解度較低的學員與理解度較高的學員安排同組，進行 5 分鐘同儕討論。');
+    if (k.pendingQuestions) lines.push('- 優先回覆按讚數最高的提問，這些通常是多數人共同的疑惑。');
+    lines.push('- 實作回饋時，具體指出「哪一項檢核重點尚未達成」，方便學員修正後重新提交。');
+    lines.push('');
+    lines.push('_（示範模式的智慧摘要範例，依目前統計資料自動產生；GAS 模式會改由 Gemini 生成。）_');
+    return lines.join('\n');
+  }
+
+  async function runAi() {
+    if (!View.data) { toast('請先載入儀表板資料', 'warn'); return; }
+    const btn = $('#aiBtn');
+    btn.disabled = true; btn.textContent = '分析中…';
+    $('#aiResult').innerHTML = '<span class="text-slate-500">正在整理課堂資料並產生診斷…</span>';
+    try {
+      let text;
+      if (Settings.mode === 'demo') {
+        await new Promise(r => setTimeout(r, 700));
+        text = demoAiSummary();
+      } else {
+        const questionMap = {};
+        COURSE_CONFIG.checks.forEach((q, i) => { questionMap[q.id] = { 題號: i + 1, 題目: q.question, 正確答案: q.answer, 選項: q.options }; });
+        const res = await ApiClient.call('aiDiagnose', { courseTitle: COURSE_CONFIG.title, questionMap });
+        text = res.text;
+      }
+      $('#aiResult').innerHTML = mdToHtml(text);
+      Sound.play('submit');
+    } catch (e) {
+      $('#aiResult').innerHTML = '<span class="text-rose-600">AI 診斷失敗：' + esc(e.message) + '</span>';
+    } finally {
+      btn.disabled = false; btn.textContent = '產生 AI 課堂診斷與教學建議';
+    }
+  }
+
+  /* ===================================================================
+   *  J. 匯出 CSV
+   * =================================================================== */
+  function csvCell(v) {
+    let s = String(v === null || v === undefined ? '' : v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function exportCsv() {
+    if (!View.data) { toast('尚無資料可匯出', 'warn'); return; }
+    const d = View.data;
+    const rows = [];
+    rows.push(['動態講義課程回饋報表', COURSE_CONFIG.title]);
+    rows.push(['匯出時間', new Date().toLocaleString('zh-TW')]);
+    rows.push([]);
+    rows.push(['【總覽】']);
+    rows.push(['參與人數', '平均理解度', '檢核平均答對率(%)', '實作繳交數', '待回覆提問數']);
+    rows.push([d.kpi.participants, d.kpi.avgUnderstanding, d.kpi.avgCheckAccuracy, d.kpi.submissions, d.kpi.pendingQuestions]);
+    rows.push([]);
+    rows.push(['【即時投票】']);
+    rows.push(['投票題目', '選項', '票數', '比例(%)']);
+    COURSE_CONFIG.polls.forEach(p => {
+      const st = d.polls[p.id] || { total: 0, counts: {} };
+      p.options.forEach(o => { const c = st.counts[o.id] || 0; rows.push([p.question, o.text, c, st.total ? Math.round(c / st.total * 100) : 0]); });
+    });
+    rows.push([]);
+    rows.push(['【概念檢核】']);
+    rows.push(['題號', '題目', '作答人數', '答對人數', '答對率(%)']);
+    COURSE_CONFIG.checks.forEach((q, i) => {
+      const st = d.checks[q.id] || { total: 0, correct: 0 };
+      rows.push([i + 1, q.question, st.total, st.correct, st.total ? Math.round(st.correct / st.total * 100) : '']);
+    });
+    rows.push([]);
+    rows.push(['【理解度回報】']);
+    rows.push(['姓名', '單位/組別', '理解度', '回饋文字', '時間']);
+    (d.understanding.responses || []).forEach(r => rows.push([r.name, r.unit, r.score, r.comment, r.time]));
+    rows.push([]);
+    rows.push(['【實作繳交】']);
+    rows.push(['姓名', '單位/組別', '作品連結', '文字說明', '修訂次數', '狀態', '講師回饋', '最後更新']);
+    (d.submissions || []).forEach(s => rows.push([s.name, s.unit, s.link, s.content, s.revision, (STATUS_LABEL[s.status] || {}).text || s.status, s.feedback, s.updatedAt]));
+    rows.push([]);
+    rows.push(['【提問牆】']);
+    rows.push(['提問者', '提問內容', '按讚數', '講師回覆', '是否已解決', '時間']);
+    (d.questions || []).forEach(q => rows.push([q.anonymous ? '匿名學員' : q.name, q.text, q.likes, q.reply, q.resolved ? '是' : '否', q.createdAt]));
+
+    // 加上 BOM，讓 Excel 正確顯示繁體中文
+    const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '課程回饋報表_' + COURSE_CONFIG.courseId + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    Sound.play('submit');
+    toast('CSV 報表已匯出');
+  }
+
+  /* ===================================================================
+   *  K. 事件綁定與啟動
+   * =================================================================== */
+  function applySettings() {
+    const mode = $('#modeSelect').value;
+    const url = $('#gasUrlInput').value.trim();
+    if (mode === 'gas' && url && !/^https:\/\/script\.google\.com\//.test(url)) {
+      toast('GAS 網址通常以 https://script.google.com/ 開頭，請確認是否正確', 'warn');
+    }
+    Settings.mode = mode;
+    Settings.gasUrl = url;
+    Settings.pin = $('#pinInput').value.trim();
+    Settings.pollMs = Number($('#pollSelect').value);
+    Settings.save();
+    renderMode();
+    setupTimer();
+    View.data = null;
+    loadDashboard(false);
+  }
+
+  function bindEvents() {
+    $('#applyBtn').addEventListener('click', applySettings);
+    $('#pollSelect').addEventListener('change', () => { Settings.pollMs = Number($('#pollSelect').value); Settings.save(); setupTimer(); toast(Settings.pollMs ? '自動更新：每 ' + (Settings.pollMs / 1000) + ' 秒' : '已關閉自動更新'); });
+    $('#refreshBtn').addEventListener('click', () => loadDashboard(false));
+    $('#exportBtn').addEventListener('click', exportCsv);
+    $('#aiBtn').addEventListener('click', runAi);
+    $('#soundToggle').addEventListener('click', () => { Sound.enabled = !Sound.enabled; SafeStorage.set(SOUND_KEY, Sound.enabled ? 'on' : 'off'); Sound.render(); Sound.play('click'); });
+    $('#resetDemoBtn').addEventListener('click', () => {
+      if (!window.confirm('確定要重置示範資料嗎？學員講義在示範模式中的測試資料也會一起回到初始範例。')) return;
+      DemoStore.reset();
+      View.drafts = {};
+      Sound.play('submit');
+      toast('示範資料已重置');
+      loadDashboard(true);
+    });
+    $('#subFilter').addEventListener('change', e => { View.subFilter = e.target.value; renderSubmissions(); });
+
+    document.addEventListener('click', e => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.review) review(t);
+      else if (t.dataset.reply) reply(t);
+      else if (t.dataset.resolve) resolve(t);
+      else if (t.dataset.qfilter) { View.qFilter = t.dataset.qfilter; renderQuestions(); }
+    });
+    // 記錄草稿
+    document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.draft) View.drafts[e.target.dataset.draft] = e.target.value; });
+
+    // 示範模式：學員講義送出資料時即時更新
+    window.addEventListener('storage', e => {
+      if (Settings.mode === 'demo' && e.key === DATA_KEY) loadDashboard(true);
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDashboard(true); });
+  }
+
+  function init() {
+    Settings.load();
+    document.title = COURSE_CONFIG.subtitle + '｜' + COURSE_CONFIG.title;
+    $('#courseTitle').textContent = COURSE_CONFIG.title;
+    $('#modeSelect').value = Settings.mode;
+    $('#gasUrlInput').value = Settings.gasUrl;
+    $('#pinInput').value = Settings.pin;
+    $('#pollSelect').value = String(Settings.pollMs);
+    Sound.render();
+    renderMode();
+    bindEvents();
+    setupTimer();
+    loadDashboard(true);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>
